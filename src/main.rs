@@ -39,14 +39,14 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
         terminal.draw(|frame| ui::render(frame, app))?;
 
         // Poll with a timeout to keep CPU usage low
-        if event::poll(Duration::from_millis(250))? {
-            if let Event::Key(key) = event::read()? {
-                // Only handle press events (some terminals send press + release)
-                if key.kind == KeyEventKind::Press {
-                    match key.code {
-                        KeyCode::Char('q') | KeyCode::Esc => app.should_quit = true,
-                        _ => {}
-                    }
+        if event::poll(Duration::from_millis(250))?
+            && let Event::Key(key) = event::read()?
+        {
+            // Only handle press events (some terminals send press + release)
+            if key.kind == KeyEventKind::Press {
+                match key.code {
+                    KeyCode::Char('q') | KeyCode::Esc => app.should_quit = true,
+                    _ => {}
                 }
             }
         }

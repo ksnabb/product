@@ -66,3 +66,37 @@ pub fn render(frame: &mut Frame, app: &App) {
 
     frame.render_widget(table, frame.area());
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_app_new_sets_should_quit_false() {
+        let app = App::new(vec![]);
+        assert!(!app.should_quit);
+    }
+
+    #[test]
+    fn test_app_new_stores_entries() {
+        let entries = vec![
+            RepoEntry {
+                name: "src".to_string(),
+                is_dir: true,
+                last_commit_message: "init".to_string(),
+                last_commit_date: 0,
+            },
+            RepoEntry {
+                name: "README.md".to_string(),
+                is_dir: false,
+                last_commit_message: "add readme".to_string(),
+                last_commit_date: 1000,
+            },
+        ];
+
+        let app = App::new(entries);
+        assert_eq!(app.entries.len(), 2);
+        assert_eq!(app.entries[0].name, "src");
+        assert_eq!(app.entries[1].name, "README.md");
+    }
+}

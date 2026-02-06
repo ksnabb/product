@@ -1,6 +1,6 @@
-use ratatui::layout::Constraint;
+use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::widgets::{Block, Borders, Cell, Row, Table};
+use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table};
 use ratatui::Frame;
 
 use crate::git::{self, RepoEntry};
@@ -64,7 +64,15 @@ pub fn render(frame: &mut Frame, app: &App) {
         )
         .column_spacing(2);
 
-    frame.render_widget(table, frame.area());
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(1)])
+        .split(frame.area());
+
+    frame.render_widget(table, chunks[0]);
+
+    let status = Paragraph::new("Esc: quit").style(Style::default().fg(Color::DarkGray));
+    frame.render_widget(status, chunks[1]);
 }
 
 #[cfg(test)]

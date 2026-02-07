@@ -20,10 +20,11 @@ fn main() -> color_eyre::Result<()> {
 
     // Load git data before entering the TUI — errors print normally to stderr
     let entries = git::get_repo_entries(&path)?;
+    let issues = issues::get_issues(&path);
 
     // Enter alternate screen and raw mode
     let mut terminal = ratatui::init();
-    let mut app = App::new(entries, path, vec![]);
+    let mut app = App::new(entries, path, issues);
 
     // Run the event loop; capture the result so we can restore first
     let result = run(&mut terminal, &mut app);

@@ -1,6 +1,8 @@
+use std::path::PathBuf;
+
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table};
+use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState};
 use ratatui::Frame;
 
 use crate::git::{self, RepoEntry};
@@ -9,14 +11,66 @@ use crate::git::{self, RepoEntry};
 pub struct App {
     pub entries: Vec<RepoEntry>,
     pub should_quit: bool,
+    pub repo_path: PathBuf,
+    pub current_dir: PathBuf,
+    pub table_state: TableState,
 }
 
 impl App {
-    pub fn new(entries: Vec<RepoEntry>) -> Self {
+    pub fn new(entries: Vec<RepoEntry>, repo_path: PathBuf) -> Self {
+        let mut table_state = TableState::default();
+        if !entries.is_empty() {
+            table_state.select_first();
+        }
         Self {
             entries,
             should_quit: false,
+            repo_path,
+            current_dir: PathBuf::new(),
+            table_state,
         }
+    }
+
+    pub fn move_up(&mut self) {
+        self.table_state.select_previous();
+    }
+
+    pub fn move_down(&mut self) {
+        self.table_state.select_next();
+    }
+
+    pub fn navigate_into(&mut self) -> color_eyre::Result<()> {
+        if let Some(i) = self.table_state.selected() {
+            if i < self.entries.len() && self.entries[i].is_dir {
+                let dir_name = self.entries[i].name.clone();
+                let new_dir = self.current_dir.join(&dir_name);
+                let new_entries = git::get_repo_entries_at(&self.repo_path, &new_dir)?;
+                self.current_dir = new_dir;
+                self.entries = new_entries;
+                self.table_state = TableState::default();
+                if !self.entries.is_empty() {
+                    self.table_state.select_first();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn navigate_up(&mut self) -> color_eyre::Result<()> {
+        if self.current_dir.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let new_dir = self.current_dir.parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_default();
+        let new_entries = git::get_repo_entries_at(&self.repo_path, &new_dir)?;
+        self.current_dir = new_dir;
+        self.entries = new_entries;
+        self.table_state = TableState::default();
+        if !self.entries.is_empty() {
+            self.table_state.select_first();
+        }
+        Ok(())
     }
 }
 
@@ -81,7 +135,7 @@ mod tests {
 
     #[test]
     fn test_app_new_sets_should_quit_false() {
-        let app = App::new(vec![]);
+        let app = App::new(vec![], PathBuf::new());
         assert!(!app.should_quit);
     }
 
@@ -102,9 +156,47 @@ mod tests {
             },
         ];
 
-        let app = App::new(entries);
+        let app = App::new(entries, PathBuf::new());
         assert_eq!(app.entries.len(), 2);
         assert_eq!(app.entries[0].name, "src");
         assert_eq!(app.entries[1].name, "README.md");
+    }
+
+    #[test]
+    fn test_move_down_advances_selection() {
+        let entries = vec![
+            RepoEntry {
+                name: "a.txt".to_string(),
+                is_dir: false,
+                last_commit_message: "msg".to_string(),
+                last_commit_date: 0,
+            },
+            RepoEntry {
+                name: "b.txt".to_string(),
+                is_dir: false,
+                last_commit_message: "msg".to_string(),
+                last_commit_date: 0,
+            },
+        ];
+        let mut app = App::new(entries, std::path::PathBuf::new());
+        assert_eq!(app.table_state.selected(), Some(0));
+        app.move_down();
+        assert_eq!(app.table_state.selected(), Some(1));
+    }
+
+    #[test]
+    fn test_move_up_at_top_stays() {
+        let entries = vec![
+            RepoEntry {
+                name: "a.txt".to_string(),
+                is_dir: false,
+                last_commit_message: "msg".to_string(),
+                last_commit_date: 0,
+            },
+        ];
+        let mut app = App::new(entries, std::path::PathBuf::new());
+        assert_eq!(app.table_state.selected(), Some(0));
+        app.move_up();
+        assert_eq!(app.table_state.selected(), Some(0));
     }
 }

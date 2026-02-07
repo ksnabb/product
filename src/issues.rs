@@ -31,6 +31,13 @@ pub fn get_issues(base: &Path) -> Vec<Issue> {
     issues.into_iter().map(|(_, issue)| issue).collect()
 }
 
+/// Reads the full content of an issue file.
+pub fn get_issue_content(path: &Path) -> color_eyre::Result<String> {
+    let content = std::fs::read_to_string(path)
+        .map_err(|e| color_eyre::eyre::eyre!("failed to read issue at {}: {e}", path.display()))?;
+    Ok(content)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,5 +103,15 @@ mod tests {
         let issues = get_issues(dir.path());
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].title, "A real issue");
+    }
+
+    #[test]
+    fn test_get_issue_content() {
+        let dir = create_issues_dir(&[
+            ("my-issue.md", "# Title\n\nFull description of the issue.\nMore details."),
+        ]);
+        let issues = get_issues(dir.path());
+        let content = get_issue_content(&issues[0].path).expect("should read content");
+        assert_eq!(content, "# Title\n\nFull description of the issue.\nMore details.");
     }
 }

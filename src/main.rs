@@ -46,6 +46,10 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
             if key.kind == KeyEventKind::Press {
                 match key.code {
                     KeyCode::Char('q') | KeyCode::Esc => app.should_quit = true,
+                    KeyCode::Up => app.move_up(),
+                    KeyCode::Down => app.move_down(),
+                    KeyCode::Right => { let _ = app.navigate_into(); }
+                    KeyCode::Left => { let _ = app.navigate_up(); }
                     _ => {}
                 }
             }

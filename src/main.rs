@@ -5,7 +5,7 @@ mod ui;
 use std::time::Duration;
 
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
-use ui::App;
+use ui::{App, Tab};
 
 fn main() -> color_eyre::Result<()> {
     // Install color-eyre FIRST — its panic hook must be installed before
@@ -48,10 +48,40 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
             if key.kind == KeyEventKind::Press {
                 match key.code {
                     KeyCode::Char('q') | KeyCode::Esc => app.should_quit = true,
-                    KeyCode::Up => app.move_up(),
-                    KeyCode::Down => app.move_down(),
-                    KeyCode::Right => { let _ = app.navigate_into(); }
-                    KeyCode::Left => { let _ = app.navigate_up(); }
+                    KeyCode::Tab => {
+                        if app.viewing_issue.is_none() {
+                            app.switch_tab();
+                        }
+                    }
+                    KeyCode::Up => match (&app.current_tab, &app.viewing_issue) {
+                        (Tab::Issues, Some(_)) => {
+                            app.issue_scroll = app.issue_scroll.saturating_sub(1);
+                        }
+                        (Tab::Issues, None) => app.issues_table_state.select_previous(),
+                        _ => app.move_up(),
+                    },
+                    KeyCode::Down => match (&app.current_tab, &app.viewing_issue) {
+                        (Tab::Issues, Some(_)) => {
+                            app.issue_scroll = app.issue_scroll.saturating_add(1);
+                        }
+                        (Tab::Issues, None) => app.issues_table_state.select_next(),
+                        _ => app.move_down(),
+                    },
+                    KeyCode::Right => match &app.current_tab {
+                        Tab::Issues => {
+                            let _ = app.open_issue();
+                        }
+                        Tab::Files => {
+                            let _ = app.navigate_into();
+                        }
+                    },
+                    KeyCode::Left => match (&app.current_tab, &app.viewing_issue) {
+                        (Tab::Issues, Some(_)) => app.close_issue(),
+                        (Tab::Files, _) => {
+                            let _ = app.navigate_up();
+                        }
+                        _ => {}
+                    },
                     _ => {}
                 }
             }

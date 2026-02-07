@@ -189,16 +189,16 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     let status_text = match app.current_tab {
         Tab::Files => {
             if app.viewing_file.is_some() {
-                "\u{2191}\u{2193}: scroll  \u{2190}: back  Esc: quit"
+                "\u{2191}\u{2193}: scroll  PgUp/PgDn: page  \u{2190}/Esc: back  q: quit"
             } else {
-                "\u{2191}\u{2193}: navigate  \u{2192}: open  \u{2190}: back  Tab: issues  Esc: quit"
+                "\u{2191}\u{2193}: navigate  \u{2192}/Enter: open  \u{2190}: back  Tab: issues  q: quit"
             }
         }
         Tab::Issues => {
             if app.viewing_issue.is_some() {
-                "\u{2191}\u{2193}: scroll  \u{2190}: back  Esc: quit"
+                "\u{2191}\u{2193}: scroll  PgUp/PgDn: page  \u{2190}/Esc: back  q: quit"
             } else {
-                "\u{2191}\u{2193}: navigate  \u{2192}: open  Tab: files  Esc: quit"
+                "\u{2191}\u{2193}: navigate  \u{2192}/Enter: open  Tab: files  q: quit"
             }
         }
     };

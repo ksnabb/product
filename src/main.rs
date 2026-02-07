@@ -46,8 +46,16 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
         {
             // Only handle press events (some terminals send press + release)
             if key.kind == KeyEventKind::Press {
+                // Page height for PageUp/PageDown (content area minus borders)
+                let page_height = terminal.size().map_or(20, |s| s.height.saturating_sub(4));
+
                 match key.code {
-                    KeyCode::Char('q') | KeyCode::Esc => app.should_quit = true,
+                    KeyCode::Char('q') => app.should_quit = true,
+                    KeyCode::Esc => match &app.current_tab {
+                        Tab::Issues if app.viewing_issue.is_some() => app.close_issue(),
+                        Tab::Files if app.viewing_file.is_some() => app.close_file(),
+                        _ => app.should_quit = true,
+                    },
                     KeyCode::Tab => {
                         if app.viewing_issue.is_none() && app.viewing_file.is_none() {
                             app.switch_tab();
@@ -73,7 +81,7 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                         }
                         Tab::Files => app.move_down(),
                     },
-                    KeyCode::Right => match &app.current_tab {
+                    KeyCode::Right | KeyCode::Enter => match &app.current_tab {
                         Tab::Issues => {
                             let _ = app.open_issue();
                         }
@@ -93,6 +101,24 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                         Tab::Files if app.viewing_file.is_some() => app.close_file(),
                         Tab::Files => {
                             let _ = app.navigate_up();
+                        }
+                        _ => {}
+                    },
+                    KeyCode::PageUp => match &app.current_tab {
+                        Tab::Issues if app.viewing_issue.is_some() => {
+                            app.issue_scroll = app.issue_scroll.saturating_sub(page_height);
+                        }
+                        Tab::Files if app.viewing_file.is_some() => {
+                            app.file_scroll = app.file_scroll.saturating_sub(page_height);
+                        }
+                        _ => {}
+                    },
+                    KeyCode::PageDown => match &app.current_tab {
+                        Tab::Issues if app.viewing_issue.is_some() => {
+                            app.issue_scroll = app.issue_scroll.saturating_add(page_height);
+                        }
+                        Tab::Files if app.viewing_file.is_some() => {
+                            app.file_scroll = app.file_scroll.saturating_add(page_height);
                         }
                         _ => {}
                     },

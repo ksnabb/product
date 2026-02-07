@@ -13,17 +13,29 @@ pub struct RepoEntry {
     pub last_commit_date: i64,
 }
 
-/// Reads the root tree of the HEAD commit and returns information about each
-/// entry, including the last commit that modified it.
+/// Lists entries at the repository root. Thin wrapper around `get_repo_entries_at`.
 pub fn get_repo_entries(path: &Path) -> color_eyre::Result<Vec<RepoEntry>> {
+    get_repo_entries_at(path, Path::new(""))
+}
+
+/// Lists entries at a subdirectory within the repository.
+/// `subdir` is relative to the repo root — use an empty path for the root.
+pub fn get_repo_entries_at(path: &Path, subdir: &Path) -> color_eyre::Result<Vec<RepoEntry>> {
     let repo = Repository::discover(path)
         .wrap_err_with(|| format!("failed to open git repository at {}", path.display()))?;
 
     let head = repo.head().wrap_err("failed to read HEAD")?;
     let head_commit = head.peel_to_commit().wrap_err("HEAD does not point to a commit")?;
-    let tree = head_commit.tree()?;
+    let root_tree = head_commit.tree()?;
 
-    // Collect entry names and types from the root tree
+    let tree = if subdir.as_os_str().is_empty() {
+        root_tree
+    } else {
+        let entry = root_tree.get_path(subdir)?;
+        entry.to_object(&repo)?.peel_to_tree()?
+    };
+
+    // Collect entry names and types from the tree
     let mut entry_names: Vec<(String, bool)> = Vec::new();
     for entry in tree.iter() {
         let name = entry.name().unwrap_or("<invalid utf-8>").to_string();
@@ -38,7 +50,7 @@ pub fn get_repo_entries(path: &Path) -> color_eyre::Result<Vec<RepoEntry>> {
     });
 
     // Find the last commit that modified each entry
-    let last_commits = find_last_commits(&repo, &entry_names)?;
+    let last_commits = find_last_commits(&repo, &entry_names, subdir)?;
 
     // Build the final list
     let entries = entry_names
@@ -62,10 +74,11 @@ pub fn get_repo_entries(path: &Path) -> color_eyre::Result<Vec<RepoEntry>> {
 }
 
 /// Walks the commit history from HEAD and finds the most recent commit
-/// that modified each root-level entry. Uses a single revwalk for efficiency.
+/// that modified each entry under `subdir`. Uses a single revwalk for efficiency.
 fn find_last_commits(
     repo: &Repository,
     entry_names: &[(String, bool)],
+    subdir: &Path,
 ) -> color_eyre::Result<HashMap<String, (String, i64)>> {
     let mut result: HashMap<String, (String, i64)> = HashMap::new();
     let names_to_find: HashSet<&str> = entry_names.iter().map(|(name, _)| name.as_str()).collect();
@@ -95,18 +108,22 @@ fn find_last_commits(
 
         for delta in diff.deltas() {
             if let Some(path) = delta.new_file().path() {
-                // Extract the top-level path component
-                let top_level = path
-                    .components()
-                    .next()
-                    .and_then(|c| c.as_os_str().to_str());
-
-                if let Some(name) = top_level {
-                    // Only record the first (most recent) commit for each entry
-                    if names_to_find.contains(name) && !result.contains_key(name) {
-                        let message = commit.summary().unwrap_or("").to_string();
-                        let time = commit.time().seconds();
-                        result.insert(name.to_string(), (message, time));
+                let relative = if subdir.as_os_str().is_empty() {
+                    Some(path.to_path_buf())
+                } else {
+                    path.strip_prefix(subdir).ok().map(|p| p.to_path_buf())
+                };
+                if let Some(ref rel) = relative {
+                    let top_level = rel
+                        .components()
+                        .next()
+                        .and_then(|c| c.as_os_str().to_str());
+                    if let Some(name) = top_level {
+                        if names_to_find.contains(name) && !result.contains_key(name) {
+                            let message = commit.summary().unwrap_or("").to_string();
+                            let time = commit.time().seconds();
+                            result.insert(name.to_string(), (message, time));
+                        }
                     }
                 }
             }
@@ -317,5 +334,21 @@ mod tests {
 
         assert_eq!(alpha.last_commit_message, "Initial commit");
         assert_eq!(beta.last_commit_message, "Update beta");
+    }
+
+    #[test]
+    fn test_get_repo_entries_at_subdirectory() {
+        let dir = create_test_repo(&[
+            ("subdir/a.txt", "aaa"),
+            ("subdir/b.txt", "bbb"),
+            ("root.txt", "rrr"),
+        ]);
+        let entries = get_repo_entries_at(dir.path(), Path::new("subdir"))
+            .expect("should read subdirectory entries");
+
+        assert_eq!(entries.len(), 2);
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert!(names.contains(&"a.txt"));
+        assert!(names.contains(&"b.txt"));
     }
 }

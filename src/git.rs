@@ -6,6 +6,7 @@ use git2::Repository;
 
 /// Represents one entry (file or directory) in the repository root,
 /// along with the last commit that modified it.
+#[derive(Debug)]
 pub struct RepoEntry {
     pub name: String,
     pub is_dir: bool,
@@ -36,12 +37,14 @@ pub fn get_repo_entries_at(path: &Path, subdir: &Path) -> color_eyre::Result<Vec
     };
 
     // Collect entry names and types from the tree
-    let mut entry_names: Vec<(String, bool)> = Vec::new();
-    for entry in tree.iter() {
-        let name = entry.name().unwrap_or("<invalid utf-8>").to_string();
-        let is_dir = entry.kind() == Some(git2::ObjectType::Tree);
-        entry_names.push((name, is_dir));
-    }
+    let mut entry_names: Vec<(String, bool)> = tree
+        .iter()
+        .map(|entry| {
+            let name = entry.name().unwrap_or("<invalid utf-8>").to_string();
+            let is_dir = entry.kind() == Some(git2::ObjectType::Tree);
+            (name, is_dir)
+        })
+        .collect();
 
     // Sort: directories first, then case-insensitive alphabetical
     entry_names.sort_by(|a, b| {
@@ -107,25 +110,24 @@ fn find_last_commits(
         let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&commit_tree), None)?;
 
         for delta in diff.deltas() {
-            if let Some(path) = delta.new_file().path() {
-                let relative = if subdir.as_os_str().is_empty() {
-                    Some(path.to_path_buf())
-                } else {
-                    path.strip_prefix(subdir).ok().map(|p| p.to_path_buf())
-                };
-                if let Some(ref rel) = relative {
-                    let top_level = rel
-                        .components()
-                        .next()
-                        .and_then(|c| c.as_os_str().to_str());
-                    if let Some(name) = top_level
-                        && names_to_find.contains(name) && !result.contains_key(name)
-                    {
-                        let message = commit.summary().unwrap_or("").to_string();
-                        let time = commit.time().seconds();
-                        result.insert(name.to_string(), (message, time));
-                    }
-                }
+            let Some(path) = delta.new_file().path() else { continue };
+
+            let relative = if subdir.as_os_str().is_empty() {
+                path
+            } else {
+                let Ok(rel) = path.strip_prefix(subdir) else { continue };
+                rel
+            };
+
+            let Some(name) = relative.components().next().and_then(|c| c.as_os_str().to_str())
+            else {
+                continue;
+            };
+
+            if names_to_find.contains(name) && !result.contains_key(name) {
+                let message = commit.summary().unwrap_or("").to_string();
+                let time = commit.time().seconds();
+                result.insert(name.to_string(), (message, time));
             }
         }
     }

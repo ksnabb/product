@@ -41,17 +41,12 @@ impl App {
 
     pub fn navigate_into(&mut self) -> color_eyre::Result<()> {
         if let Some(i) = self.table_state.selected()
-            && i < self.entries.len() && self.entries[i].is_dir
+            && i < self.entries.len()
+            && self.entries[i].is_dir
         {
-            let dir_name = self.entries[i].name.clone();
-            let new_dir = self.current_dir.join(&dir_name);
-            let new_entries = git::get_repo_entries_at(&self.repo_path, &new_dir)?;
-            self.current_dir = new_dir;
-            self.entries = new_entries;
-            self.table_state = TableState::default();
-            if !self.entries.is_empty() {
-                self.table_state.select_first();
-            }
+            let new_dir = self.current_dir.join(&self.entries[i].name);
+            let entries = git::get_repo_entries_at(&self.repo_path, &new_dir)?;
+            self.set_entries(entries, new_dir);
         }
         Ok(())
     }
@@ -60,17 +55,20 @@ impl App {
         if self.current_dir.as_os_str().is_empty() {
             return Ok(());
         }
-        let new_dir = self.current_dir.parent()
-            .map(|p| p.to_path_buf())
-            .unwrap_or_default();
-        let new_entries = git::get_repo_entries_at(&self.repo_path, &new_dir)?;
-        self.current_dir = new_dir;
-        self.entries = new_entries;
+        let new_dir = self.current_dir.parent().map_or_else(PathBuf::new, PathBuf::from);
+        let entries = git::get_repo_entries_at(&self.repo_path, &new_dir)?;
+        self.set_entries(entries, new_dir);
+        Ok(())
+    }
+
+    /// Replaces the current entries and resets selection to the first row.
+    fn set_entries(&mut self, entries: Vec<RepoEntry>, current_dir: PathBuf) {
+        self.entries = entries;
+        self.current_dir = current_dir;
         self.table_state = TableState::default();
         if !self.entries.is_empty() {
             self.table_state.select_first();
         }
-        Ok(())
     }
 }
 

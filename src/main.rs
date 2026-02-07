@@ -49,35 +49,49 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                 match key.code {
                     KeyCode::Char('q') | KeyCode::Esc => app.should_quit = true,
                     KeyCode::Tab => {
-                        if app.viewing_issue.is_none() {
+                        if app.viewing_issue.is_none() && app.viewing_file.is_none() {
                             app.switch_tab();
                         }
                     }
-                    KeyCode::Up => match (&app.current_tab, &app.viewing_issue) {
-                        (Tab::Issues, Some(_)) => {
+                    KeyCode::Up => match &app.current_tab {
+                        Tab::Issues if app.viewing_issue.is_some() => {
                             app.issue_scroll = app.issue_scroll.saturating_sub(1);
                         }
-                        (Tab::Issues, None) => app.issues_table_state.select_previous(),
-                        _ => app.move_up(),
+                        Tab::Issues => app.issues_table_state.select_previous(),
+                        Tab::Files if app.viewing_file.is_some() => {
+                            app.file_scroll = app.file_scroll.saturating_sub(1);
+                        }
+                        Tab::Files => app.move_up(),
                     },
-                    KeyCode::Down => match (&app.current_tab, &app.viewing_issue) {
-                        (Tab::Issues, Some(_)) => {
+                    KeyCode::Down => match &app.current_tab {
+                        Tab::Issues if app.viewing_issue.is_some() => {
                             app.issue_scroll = app.issue_scroll.saturating_add(1);
                         }
-                        (Tab::Issues, None) => app.issues_table_state.select_next(),
-                        _ => app.move_down(),
+                        Tab::Issues => app.issues_table_state.select_next(),
+                        Tab::Files if app.viewing_file.is_some() => {
+                            app.file_scroll = app.file_scroll.saturating_add(1);
+                        }
+                        Tab::Files => app.move_down(),
                     },
                     KeyCode::Right => match &app.current_tab {
                         Tab::Issues => {
                             let _ = app.open_issue();
                         }
-                        Tab::Files => {
-                            let _ = app.navigate_into();
+                        Tab::Files if app.viewing_file.is_none() => {
+                            if app.table_state.selected().is_some_and(|i| {
+                                i < app.entries.len() && app.entries[i].is_dir
+                            }) {
+                                let _ = app.navigate_into();
+                            } else {
+                                let _ = app.open_file();
+                            }
                         }
+                        _ => {}
                     },
-                    KeyCode::Left => match (&app.current_tab, &app.viewing_issue) {
-                        (Tab::Issues, Some(_)) => app.close_issue(),
-                        (Tab::Files, _) => {
+                    KeyCode::Left => match &app.current_tab {
+                        Tab::Issues if app.viewing_issue.is_some() => app.close_issue(),
+                        Tab::Files if app.viewing_file.is_some() => app.close_file(),
+                        Tab::Files => {
                             let _ = app.navigate_up();
                         }
                         _ => {}

@@ -26,6 +26,9 @@ pub struct App {
     pub issues_table_state: TableState,
     pub viewing_issue: Option<String>,
     pub issue_scroll: u16,
+    pub viewing_file: Option<String>,
+    pub viewing_file_name: Option<String>,
+    pub file_scroll: u16,
 }
 
 impl App {
@@ -49,6 +52,9 @@ impl App {
             issues_table_state,
             viewing_issue: None,
             issue_scroll: 0,
+            viewing_file: None,
+            viewing_file_name: None,
+            file_scroll: 0,
         }
     }
 
@@ -114,6 +120,27 @@ impl App {
         self.viewing_issue = None;
         self.issue_scroll = 0;
     }
+
+    pub fn open_file(&mut self) -> color_eyre::Result<()> {
+        if let Some(i) = self.table_state.selected()
+            && i < self.entries.len()
+            && !self.entries[i].is_dir
+        {
+            let file_path = self.repo_path.join(&self.current_dir).join(&self.entries[i].name);
+            if let Some(content) = git::read_file_content(&file_path)? {
+                self.viewing_file_name = Some(self.entries[i].name.clone());
+                self.viewing_file = Some(content);
+                self.file_scroll = 0;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn close_file(&mut self) {
+        self.viewing_file = None;
+        self.viewing_file_name = None;
+        self.file_scroll = 0;
+    }
 }
 
 pub fn render(frame: &mut Frame, app: &mut App) {
@@ -142,7 +169,13 @@ pub fn render(frame: &mut Frame, app: &mut App) {
 
     // Main content
     match app.current_tab {
-        Tab::Files => render_files(frame, app, chunks[1]),
+        Tab::Files => {
+            if app.viewing_file.is_some() {
+                render_file_detail(frame, app, chunks[1]);
+            } else {
+                render_files(frame, app, chunks[1]);
+            }
+        }
         Tab::Issues => {
             if app.viewing_issue.is_some() {
                 render_issue_detail(frame, app, chunks[1]);
@@ -154,7 +187,13 @@ pub fn render(frame: &mut Frame, app: &mut App) {
 
     // Status bar
     let status_text = match app.current_tab {
-        Tab::Files => "\u{2191}\u{2193}: navigate  \u{2192}: open folder  \u{2190}: back  Tab: issues  Esc: quit",
+        Tab::Files => {
+            if app.viewing_file.is_some() {
+                "\u{2191}\u{2193}: scroll  \u{2190}: back  Esc: quit"
+            } else {
+                "\u{2191}\u{2193}: navigate  \u{2192}: open  \u{2190}: back  Tab: issues  Esc: quit"
+            }
+        }
         Tab::Issues => {
             if app.viewing_issue.is_some() {
                 "\u{2191}\u{2193}: scroll  \u{2190}: back  Esc: quit"
@@ -254,6 +293,23 @@ fn render_issues_list(frame: &mut Frame, app: &mut App, area: ratatui::layout::R
         );
 
     frame.render_stateful_widget(table, area, &mut app.issues_table_state);
+}
+
+fn render_file_detail(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
+    let content = app.viewing_file.as_deref().unwrap_or("");
+    let title = match &app.viewing_file_name {
+        Some(name) => format!(" {} ", name),
+        None => " File ".to_string(),
+    };
+    let paragraph = Paragraph::new(content)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(title),
+        )
+        .scroll((app.file_scroll, 0));
+
+    frame.render_widget(paragraph, area);
 }
 
 fn render_issue_detail(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {

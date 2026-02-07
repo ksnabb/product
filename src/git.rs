@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
 use std::path::Path;
 
 use color_eyre::eyre::WrapErr;
@@ -158,6 +159,31 @@ pub fn format_relative_time_from(timestamp: i64, now: i64) -> String {
         let years = diff / 31_536_000;
         format!("{years} year{} ago", if years == 1 { "" } else { "s" })
     }
+}
+
+/// Reads a file and returns its content if it appears to be a text file.
+/// Returns `Ok(None)` if the file contains null bytes in the first 8KB (binary).
+/// Returns `Ok(Some(content))` for text files.
+pub fn read_file_content(path: &Path) -> color_eyre::Result<Option<String>> {
+    let mut file = std::fs::File::open(path)
+        .wrap_err_with(|| format!("failed to open file {}", path.display()))?;
+
+    // Read the first 8KB to check for null bytes
+    let mut header = vec![0u8; 8192];
+    let bytes_read = file.read(&mut header)?;
+    header.truncate(bytes_read);
+
+    if header.contains(&0) {
+        return Ok(None);
+    }
+
+    // It's text — read the rest
+    let mut content = String::from_utf8_lossy(&header).into_owned();
+    let mut rest = String::new();
+    file.read_to_string(&mut rest)?;
+    content.push_str(&rest);
+
+    Ok(Some(content))
 }
 
 /// Convenience wrapper: formats a Unix timestamp relative to the current system time.
@@ -352,5 +378,33 @@ mod tests {
         let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
         assert!(names.contains(&"a.txt"));
         assert!(names.contains(&"b.txt"));
+    }
+
+    // ── read_file_content tests ──────────────────────────────────────────
+
+    #[test]
+    fn test_read_file_content_text_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("hello.txt");
+        std::fs::write(&file_path, "Hello, world!").unwrap();
+
+        let result = read_file_content(&file_path).unwrap();
+        assert_eq!(result, Some("Hello, world!".to_string()));
+    }
+
+    #[test]
+    fn test_read_file_content_binary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file_path = dir.path().join("image.bin");
+        std::fs::write(&file_path, b"\x89PNG\r\n\x1a\n\x00\x00").unwrap();
+
+        let result = read_file_content(&file_path).unwrap();
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn test_read_file_content_nonexistent_file() {
+        let result = read_file_content(Path::new("/nonexistent/file.txt"));
+        assert!(result.is_err());
     }
 }

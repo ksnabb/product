@@ -2,7 +2,8 @@ use std::path::PathBuf;
 
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState};
+use ratatui::text::Line;
+use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState, Tabs};
 use ratatui::Frame;
 
 use crate::git::{self, RepoEntry};
@@ -115,8 +116,59 @@ impl App {
     }
 }
 
-/// Renders the file table into the terminal frame.
 pub fn render(frame: &mut Frame, app: &mut App) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Min(1),
+            Constraint::Length(1),
+        ])
+        .split(frame.area());
+
+    // Tab bar
+    let tab_titles = vec![Line::from("Files"), Line::from("Issues")];
+    let selected_tab = match app.current_tab {
+        Tab::Files => 0,
+        Tab::Issues => 1,
+    };
+    let tabs = Tabs::new(tab_titles)
+        .select(selected_tab)
+        .highlight_style(
+            Style::default()
+                .add_modifier(Modifier::BOLD | Modifier::REVERSED),
+        );
+    frame.render_widget(tabs, chunks[0]);
+
+    // Main content
+    match app.current_tab {
+        Tab::Files => render_files(frame, app, chunks[1]),
+        Tab::Issues => {
+            if app.viewing_issue.is_some() {
+                render_issue_detail(frame, app, chunks[1]);
+            } else {
+                render_issues_list(frame, app, chunks[1]);
+            }
+        }
+    }
+
+    // Status bar
+    let status_text = match app.current_tab {
+        Tab::Files => "\u{2191}\u{2193}: navigate  \u{2192}: open folder  \u{2190}: back  Tab: issues  Esc: quit",
+        Tab::Issues => {
+            if app.viewing_issue.is_some() {
+                "\u{2191}\u{2193}: scroll  \u{2190}: back  Esc: quit"
+            } else {
+                "\u{2191}\u{2193}: navigate  \u{2192}: open  Tab: files  Esc: quit"
+            }
+        }
+    };
+    let status = Paragraph::new(status_text)
+        .style(Style::default().fg(Color::DarkGray));
+    frame.render_widget(status, chunks[2]);
+}
+
+fn render_files(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
     let header = Row::new(vec![
         Cell::from("Name"),
         Cell::from("Last Commit"),
@@ -169,16 +221,52 @@ pub fn render(frame: &mut Frame, app: &mut App) {
                 .add_modifier(Modifier::REVERSED),
         );
 
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Min(1), Constraint::Length(1)])
-        .split(frame.area());
+    frame.render_stateful_widget(table, area, &mut app.table_state);
+}
 
-    frame.render_stateful_widget(table, chunks[0], &mut app.table_state);
+fn render_issues_list(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
+    let header = Row::new(vec![Cell::from("Title")])
+        .style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )
+        .bottom_margin(1);
 
-    let status = Paragraph::new("\u{2191}\u{2193}: navigate  \u{2192}: open folder  \u{2190}: back  Esc: quit")
-        .style(Style::default().fg(Color::DarkGray));
-    frame.render_widget(status, chunks[1]);
+    let rows: Vec<Row> = app
+        .issues
+        .iter()
+        .map(|issue| Row::new(vec![Cell::from(issue.title.as_str())]))
+        .collect();
+
+    let widths = [Constraint::Percentage(100)];
+
+    let table = Table::new(rows, widths)
+        .header(header)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Issues "),
+        )
+        .row_highlight_style(
+            Style::default()
+                .add_modifier(Modifier::REVERSED),
+        );
+
+    frame.render_stateful_widget(table, area, &mut app.issues_table_state);
+}
+
+fn render_issue_detail(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
+    let content = app.viewing_issue.as_deref().unwrap_or("");
+    let paragraph = Paragraph::new(content)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Issue "),
+        )
+        .scroll((app.issue_scroll, 0));
+
+    frame.render_widget(paragraph, area);
 }
 
 #[cfg(test)]

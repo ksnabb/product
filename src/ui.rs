@@ -40,17 +40,17 @@ impl App {
     }
 
     pub fn navigate_into(&mut self) -> color_eyre::Result<()> {
-        if let Some(i) = self.table_state.selected() {
-            if i < self.entries.len() && self.entries[i].is_dir {
-                let dir_name = self.entries[i].name.clone();
-                let new_dir = self.current_dir.join(&dir_name);
-                let new_entries = git::get_repo_entries_at(&self.repo_path, &new_dir)?;
-                self.current_dir = new_dir;
-                self.entries = new_entries;
-                self.table_state = TableState::default();
-                if !self.entries.is_empty() {
-                    self.table_state.select_first();
-                }
+        if let Some(i) = self.table_state.selected()
+            && i < self.entries.len() && self.entries[i].is_dir
+        {
+            let dir_name = self.entries[i].name.clone();
+            let new_dir = self.current_dir.join(&dir_name);
+            let new_entries = git::get_repo_entries_at(&self.repo_path, &new_dir)?;
+            self.current_dir = new_dir;
+            self.entries = new_entries;
+            self.table_state = TableState::default();
+            if !self.entries.is_empty() {
+                self.table_state.select_first();
             }
         }
         Ok(())
@@ -75,7 +75,7 @@ impl App {
 }
 
 /// Renders the file table into the terminal frame.
-pub fn render(frame: &mut Frame, app: &App) {
+pub fn render(frame: &mut Frame, app: &mut App) {
     let header = Row::new(vec![
         Cell::from("Name"),
         Cell::from("Last Commit"),
@@ -109,23 +109,34 @@ pub fn render(frame: &mut Frame, app: &App) {
         Constraint::Percentage(20),
     ];
 
+    let title = if app.current_dir.as_os_str().is_empty() {
+        " Repository Files ".to_string()
+    } else {
+        format!(" /{} ", app.current_dir.display())
+    };
+
     let table = Table::new(rows, widths)
         .header(header)
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .title(" Repository Files "),
+                .title(title),
         )
-        .column_spacing(2);
+        .column_spacing(2)
+        .row_highlight_style(
+            Style::default()
+                .add_modifier(Modifier::REVERSED),
+        );
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(1), Constraint::Length(1)])
         .split(frame.area());
 
-    frame.render_widget(table, chunks[0]);
+    frame.render_stateful_widget(table, chunks[0], &mut app.table_state);
 
-    let status = Paragraph::new("Esc: quit").style(Style::default().fg(Color::DarkGray));
+    let status = Paragraph::new("\u{2191}\u{2193}: navigate  \u{2192}: open folder  \u{2190}: back  Esc: quit")
+        .style(Style::default().fg(Color::DarkGray));
     frame.render_widget(status, chunks[1]);
 }
 

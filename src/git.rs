@@ -118,12 +118,12 @@ fn find_last_commits(
                         .components()
                         .next()
                         .and_then(|c| c.as_os_str().to_str());
-                    if let Some(name) = top_level {
-                        if names_to_find.contains(name) && !result.contains_key(name) {
-                            let message = commit.summary().unwrap_or("").to_string();
-                            let time = commit.time().seconds();
-                            result.insert(name.to_string(), (message, time));
-                        }
+                    if let Some(name) = top_level
+                        && names_to_find.contains(name) && !result.contains_key(name)
+                    {
+                        let message = commit.summary().unwrap_or("").to_string();
+                        let time = commit.time().seconds();
+                        result.insert(name.to_string(), (message, time));
                     }
                 }
             }

@@ -82,14 +82,33 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                         Tab::Files => app.move_down(),
                     },
                     KeyCode::Right | KeyCode::Enter => match &app.current_tab {
-                        Tab::Issues => {
-                            let _ = app.open_issue();
+                        Tab::Issues if app.viewing_issue.is_none() => {
+                            if let Ok(editor) = std::env::var("EDITOR") {
+                                if let Some(path) = app.selected_issue_path() {
+                                    let path = path.to_path_buf();
+                                    ratatui::restore();
+                                    let _ = std::process::Command::new(&editor)
+                                        .arg(&path)
+                                        .status();
+                                    *terminal = ratatui::init();
+                                }
+                            } else {
+                                let _ = app.open_issue();
+                            }
                         }
                         Tab::Files if app.viewing_file.is_none() => {
                             if app.table_state.selected().is_some_and(|i| {
                                 i < app.entries.len() && app.entries[i].is_dir
                             }) {
                                 let _ = app.navigate_into();
+                            } else if let Ok(editor) = std::env::var("EDITOR") {
+                                if let Some(path) = app.selected_file_path() {
+                                    ratatui::restore();
+                                    let _ = std::process::Command::new(&editor)
+                                        .arg(&path)
+                                        .status();
+                                    *terminal = ratatui::init();
+                                }
                             } else {
                                 let _ = app.open_file();
                             }

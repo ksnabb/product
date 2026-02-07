@@ -105,6 +105,16 @@ impl App {
         };
     }
 
+    pub fn selected_issue_path(&self) -> Option<&std::path::Path> {
+        if let Some(i) = self.issues_table_state.selected()
+            && i < self.issues.len()
+        {
+            Some(&self.issues[i].path)
+        } else {
+            None
+        }
+    }
+
     pub fn open_issue(&mut self) -> color_eyre::Result<()> {
         if let Some(i) = self.issues_table_state.selected()
             && i < self.issues.len()
@@ -119,6 +129,17 @@ impl App {
     pub fn close_issue(&mut self) {
         self.viewing_issue = None;
         self.issue_scroll = 0;
+    }
+
+    pub fn selected_file_path(&self) -> Option<PathBuf> {
+        if let Some(i) = self.table_state.selected()
+            && i < self.entries.len()
+            && !self.entries[i].is_dir
+        {
+            Some(self.repo_path.join(&self.current_dir).join(&self.entries[i].name))
+        } else {
+            None
+        }
     }
 
     pub fn open_file(&mut self) -> color_eyre::Result<()> {

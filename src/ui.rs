@@ -6,6 +6,12 @@ use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState};
 use ratatui::Frame;
 
 use crate::git::{self, RepoEntry};
+use crate::issues::{self, Issue};
+
+pub enum Tab {
+    Files,
+    Issues,
+}
 
 /// Holds the application state.
 pub struct App {
@@ -14,13 +20,22 @@ pub struct App {
     pub repo_path: PathBuf,
     pub current_dir: PathBuf,
     pub table_state: TableState,
+    pub current_tab: Tab,
+    pub issues: Vec<Issue>,
+    pub issues_table_state: TableState,
+    pub viewing_issue: Option<String>,
+    pub issue_scroll: u16,
 }
 
 impl App {
-    pub fn new(entries: Vec<RepoEntry>, repo_path: PathBuf) -> Self {
+    pub fn new(entries: Vec<RepoEntry>, repo_path: PathBuf, issues: Vec<Issue>) -> Self {
         let mut table_state = TableState::default();
         if !entries.is_empty() {
             table_state.select_first();
+        }
+        let mut issues_table_state = TableState::default();
+        if !issues.is_empty() {
+            issues_table_state.select_first();
         }
         Self {
             entries,
@@ -28,6 +43,11 @@ impl App {
             repo_path,
             current_dir: PathBuf::new(),
             table_state,
+            current_tab: Tab::Files,
+            issues,
+            issues_table_state,
+            viewing_issue: None,
+            issue_scroll: 0,
         }
     }
 
@@ -69,6 +89,29 @@ impl App {
         if !self.entries.is_empty() {
             self.table_state.select_first();
         }
+    }
+
+    pub fn switch_tab(&mut self) {
+        self.current_tab = match self.current_tab {
+            Tab::Files => Tab::Issues,
+            Tab::Issues => Tab::Files,
+        };
+    }
+
+    pub fn open_issue(&mut self) -> color_eyre::Result<()> {
+        if let Some(i) = self.issues_table_state.selected()
+            && i < self.issues.len()
+        {
+            let content = issues::get_issue_content(&self.issues[i].path)?;
+            self.viewing_issue = Some(content);
+            self.issue_scroll = 0;
+        }
+        Ok(())
+    }
+
+    pub fn close_issue(&mut self) {
+        self.viewing_issue = None;
+        self.issue_scroll = 0;
     }
 }
 
@@ -144,7 +187,7 @@ mod tests {
 
     #[test]
     fn test_app_new_sets_should_quit_false() {
-        let app = App::new(vec![], PathBuf::new());
+        let app = App::new(vec![], PathBuf::new(), vec![]);
         assert!(!app.should_quit);
     }
 
@@ -165,7 +208,7 @@ mod tests {
             },
         ];
 
-        let app = App::new(entries, PathBuf::new());
+        let app = App::new(entries, PathBuf::new(), vec![]);
         assert_eq!(app.entries.len(), 2);
         assert_eq!(app.entries[0].name, "src");
         assert_eq!(app.entries[1].name, "README.md");
@@ -187,7 +230,7 @@ mod tests {
                 last_commit_date: 0,
             },
         ];
-        let mut app = App::new(entries, std::path::PathBuf::new());
+        let mut app = App::new(entries, std::path::PathBuf::new(), vec![]);
         assert_eq!(app.table_state.selected(), Some(0));
         app.move_down();
         assert_eq!(app.table_state.selected(), Some(1));
@@ -203,9 +246,44 @@ mod tests {
                 last_commit_date: 0,
             },
         ];
-        let mut app = App::new(entries, std::path::PathBuf::new());
+        let mut app = App::new(entries, std::path::PathBuf::new(), vec![]);
         assert_eq!(app.table_state.selected(), Some(0));
         app.move_up();
         assert_eq!(app.table_state.selected(), Some(0));
+    }
+
+    use crate::issues::Issue;
+
+    #[test]
+    fn test_switch_tab() {
+        let mut app = App::new(vec![], PathBuf::new(), vec![]);
+        assert!(matches!(app.current_tab, Tab::Files));
+
+        app.switch_tab();
+        assert!(matches!(app.current_tab, Tab::Issues));
+
+        app.switch_tab();
+        assert!(matches!(app.current_tab, Tab::Files));
+    }
+
+    #[test]
+    fn test_open_and_close_issue() {
+        let dir = tempfile::tempdir().expect("failed to create temp dir");
+        let issue_path = dir.path().join("test.md");
+        std::fs::write(&issue_path, "# Test Issue\n\nSome content here.").unwrap();
+
+        let issues = vec![Issue {
+            title: "# Test Issue".to_string(),
+            path: issue_path,
+        }];
+        let mut app = App::new(vec![], PathBuf::new(), issues);
+        app.current_tab = Tab::Issues;
+        assert!(app.viewing_issue.is_none());
+
+        app.open_issue().unwrap();
+        assert_eq!(app.viewing_issue.as_deref(), Some("# Test Issue\n\nSome content here."));
+
+        app.close_issue();
+        assert!(app.viewing_issue.is_none());
     }
 }

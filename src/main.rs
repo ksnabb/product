@@ -23,7 +23,7 @@ fn main() -> color_eyre::Result<()> {
 
     // Enter alternate screen and raw mode
     let mut terminal = ratatui::init();
-    let mut app = App::new(entries, path);
+    let mut app = App::new(entries, path, vec![]);
 
     // Run the event loop; capture the result so we can restore first
     let result = run(&mut terminal, &mut app);

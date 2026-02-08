@@ -12,6 +12,7 @@ use crate::issues::{self, Issue};
 pub enum Tab {
     Files,
     Issues,
+    History,
 }
 
 /// Holds the application state.
@@ -29,10 +30,14 @@ pub struct App {
     pub viewing_file: Option<String>,
     pub viewing_file_name: Option<String>,
     pub file_scroll: u16,
+    pub commits: Vec<crate::history::CommitEntry>,
+    pub history_table_state: TableState,
+    pub viewing_commit: Option<String>,
+    pub commit_scroll: u16,
 }
 
 impl App {
-    pub fn new(entries: Vec<RepoEntry>, repo_path: PathBuf, issues: Vec<Issue>) -> Self {
+    pub fn new(entries: Vec<RepoEntry>, repo_path: PathBuf, issues: Vec<Issue>, commits: Vec<crate::history::CommitEntry>) -> Self {
         let mut table_state = TableState::default();
         if !entries.is_empty() {
             table_state.select_first();
@@ -40,6 +45,10 @@ impl App {
         let mut issues_table_state = TableState::default();
         if !issues.is_empty() {
             issues_table_state.select_first();
+        }
+        let mut history_table_state = TableState::default();
+        if !commits.is_empty() {
+            history_table_state.select_first();
         }
         Self {
             entries,
@@ -55,6 +64,10 @@ impl App {
             viewing_file: None,
             viewing_file_name: None,
             file_scroll: 0,
+            commits,
+            history_table_state,
+            viewing_commit: None,
+            commit_scroll: 0,
         }
     }
 
@@ -101,7 +114,8 @@ impl App {
     pub fn switch_tab(&mut self) {
         self.current_tab = match self.current_tab {
             Tab::Files => Tab::Issues,
-            Tab::Issues => Tab::Files,
+            Tab::Issues => Tab::History,
+            Tab::History => Tab::Files,
         };
     }
 
@@ -162,6 +176,22 @@ impl App {
         self.viewing_file_name = None;
         self.file_scroll = 0;
     }
+
+    pub fn open_commit(&mut self) -> color_eyre::Result<()> {
+        if let Some(i) = self.history_table_state.selected()
+            && i < self.commits.len()
+        {
+            let detail = crate::history::get_commit_detail(&self.repo_path, &self.commits[i].oid)?;
+            self.viewing_commit = Some(detail);
+            self.commit_scroll = 0;
+        }
+        Ok(())
+    }
+
+    pub fn close_commit(&mut self) {
+        self.viewing_commit = None;
+        self.commit_scroll = 0;
+    }
 }
 
 pub fn render(frame: &mut Frame, app: &mut App) {
@@ -175,10 +205,11 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         .split(frame.area());
 
     // Tab bar
-    let tab_titles = vec![Line::from("Files"), Line::from("Issues")];
+    let tab_titles = vec![Line::from("Files"), Line::from("Issues"), Line::from("History")];
     let selected_tab = match app.current_tab {
         Tab::Files => 0,
         Tab::Issues => 1,
+        Tab::History => 2,
     };
     let tabs = Tabs::new(tab_titles)
         .select(selected_tab)
@@ -204,6 +235,13 @@ pub fn render(frame: &mut Frame, app: &mut App) {
                 render_issues_list(frame, app, chunks[1]);
             }
         }
+        Tab::History => {
+            if app.viewing_commit.is_some() {
+                render_commit_detail(frame, app, chunks[1]);
+            } else {
+                render_history_list(frame, app, chunks[1]);
+            }
+        }
     }
 
     // Status bar
@@ -217,6 +255,13 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         }
         Tab::Issues => {
             if app.viewing_issue.is_some() {
+                "\u{2191}\u{2193}: scroll  PgUp/PgDn: page  \u{2190}/Esc: back  q: quit"
+            } else {
+                "\u{2191}\u{2193}: navigate  \u{2192}/Enter: open  Tab: history  q: quit"
+            }
+        }
+        Tab::History => {
+            if app.viewing_commit.is_some() {
                 "\u{2191}\u{2193}: scroll  PgUp/PgDn: page  \u{2190}/Esc: back  q: quit"
             } else {
                 "\u{2191}\u{2193}: navigate  \u{2192}/Enter: open  Tab: files  q: quit"
@@ -346,13 +391,91 @@ fn render_issue_detail(frame: &mut Frame, app: &mut App, area: ratatui::layout::
     frame.render_widget(paragraph, area);
 }
 
+fn render_history_list(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
+    if app.commits.is_empty() {
+        let paragraph = Paragraph::new("No commits")
+            .block(Block::default().borders(Borders::ALL).title(" History "));
+        frame.render_widget(paragraph, area);
+        return;
+    }
+
+    let header = Row::new(vec![
+        Cell::from("Graph"),
+        Cell::from("Hash"),
+        Cell::from("Message"),
+        Cell::from("Author"),
+        Cell::from("Date"),
+    ])
+    .style(
+        Style::default()
+            .fg(Color::Yellow)
+            .add_modifier(Modifier::BOLD),
+    )
+    .bottom_margin(1);
+
+    let rows: Vec<Row> = app
+        .commits
+        .iter()
+        .map(|c| {
+            let refs_str = if c.refs.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", c.refs.join(", "))
+            };
+            Row::new(vec![
+                Cell::from(c.graph_line.as_str()),
+                Cell::from(c.short_id.as_str())
+                    .style(Style::default().fg(Color::Yellow)),
+                Cell::from(format!("{}{refs_str}", c.summary)),
+                Cell::from(c.author.as_str()),
+                Cell::from(crate::git::format_relative_time(c.timestamp)),
+            ])
+        })
+        .collect();
+
+    let widths = [
+        Constraint::Length(12),
+        Constraint::Length(9),
+        Constraint::Percentage(45),
+        Constraint::Percentage(20),
+        Constraint::Percentage(15),
+    ];
+
+    let table = Table::new(rows, widths)
+        .header(header)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" History "),
+        )
+        .column_spacing(1)
+        .row_highlight_style(
+            Style::default()
+                .add_modifier(Modifier::REVERSED),
+        );
+
+    frame.render_stateful_widget(table, area, &mut app.history_table_state);
+}
+
+fn render_commit_detail(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
+    let content = app.viewing_commit.as_deref().unwrap_or("");
+    let paragraph = Paragraph::new(content)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Commit "),
+        )
+        .scroll((app.commit_scroll, 0));
+    frame.render_widget(paragraph, area);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_app_new_sets_should_quit_false() {
-        let app = App::new(vec![], PathBuf::new(), vec![]);
+        let app = App::new(vec![], PathBuf::new(), vec![], vec![]);
         assert!(!app.should_quit);
     }
 
@@ -373,7 +496,7 @@ mod tests {
             },
         ];
 
-        let app = App::new(entries, PathBuf::new(), vec![]);
+        let app = App::new(entries, PathBuf::new(), vec![], vec![]);
         assert_eq!(app.entries.len(), 2);
         assert_eq!(app.entries[0].name, "src");
         assert_eq!(app.entries[1].name, "README.md");
@@ -395,7 +518,7 @@ mod tests {
                 last_commit_date: 0,
             },
         ];
-        let mut app = App::new(entries, std::path::PathBuf::new(), vec![]);
+        let mut app = App::new(entries, std::path::PathBuf::new(), vec![], vec![]);
         assert_eq!(app.table_state.selected(), Some(0));
         app.move_down();
         assert_eq!(app.table_state.selected(), Some(1));
@@ -411,22 +534,20 @@ mod tests {
                 last_commit_date: 0,
             },
         ];
-        let mut app = App::new(entries, std::path::PathBuf::new(), vec![]);
+        let mut app = App::new(entries, std::path::PathBuf::new(), vec![], vec![]);
         assert_eq!(app.table_state.selected(), Some(0));
         app.move_up();
         assert_eq!(app.table_state.selected(), Some(0));
     }
 
-    use crate::issues::Issue;
-
     #[test]
-    fn test_switch_tab() {
-        let mut app = App::new(vec![], PathBuf::new(), vec![]);
+    fn test_switch_tab_includes_history() {
+        let mut app = App::new(vec![], PathBuf::new(), vec![], vec![]);
         assert!(matches!(app.current_tab, Tab::Files));
-
         app.switch_tab();
         assert!(matches!(app.current_tab, Tab::Issues));
-
+        app.switch_tab();
+        assert!(matches!(app.current_tab, Tab::History));
         app.switch_tab();
         assert!(matches!(app.current_tab, Tab::Files));
     }
@@ -441,7 +562,7 @@ mod tests {
             title: "# Test Issue".to_string(),
             path: issue_path,
         }];
-        let mut app = App::new(vec![], PathBuf::new(), issues);
+        let mut app = App::new(vec![], PathBuf::new(), issues, vec![]);
         app.current_tab = Tab::Issues;
         assert!(app.viewing_issue.is_none());
 

@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use color_eyre::eyre::WrapErr;
+
 /// Represents one issue loaded from a markdown file.
 pub struct Issue {
     pub title: String,
@@ -33,9 +35,8 @@ pub fn get_issues(base: &Path) -> Vec<Issue> {
 
 /// Reads the full content of an issue file.
 pub fn get_issue_content(path: &Path) -> color_eyre::Result<String> {
-    let content = std::fs::read_to_string(path)
-        .map_err(|e| color_eyre::eyre::eyre!("failed to read issue at {}: {e}", path.display()))?;
-    Ok(content)
+    std::fs::read_to_string(path)
+        .wrap_err_with(|| format!("failed to read issue at {}", path.display()))
 }
 
 #[cfg(test)]

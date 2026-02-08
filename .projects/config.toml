@@ -1,0 +1,9 @@
+[[issue_fields]]
+name = "status"
+values = ["triage", "planned", "in-progress", "done"]
+default = "triage"
+
+[[issue_fields]]
+name = "priority"
+values = ["low", "medium", "high"]
+default = "medium"

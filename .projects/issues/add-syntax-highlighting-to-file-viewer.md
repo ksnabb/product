@@ -1,3 +1,7 @@
+---
+status: triage
+priority: medium
+---
 # Add syntax highlighting to the file viewer in the Files tab
 
 ## Context

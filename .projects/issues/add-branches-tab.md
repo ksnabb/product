@@ -1,3 +1,7 @@
+---
+status: planned
+priority: medium
+---
 # Add git branches tab to the TUI
 
 ## Context

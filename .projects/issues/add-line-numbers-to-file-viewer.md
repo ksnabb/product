@@ -1,3 +1,7 @@
+---
+status: triage
+priority: low
+---
 # Add line numbers to the file viewer
 
 ## Context

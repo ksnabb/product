@@ -1,3 +1,7 @@
+---
+status: triage
+priority: low
+---
 # Add `projects init` command to set up repository folder structure
 
 ## Context

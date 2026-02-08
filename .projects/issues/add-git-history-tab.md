@@ -1,3 +1,7 @@
+---
+status: done
+priority: medium
+---
 # Add git history tree view tab
 
 ## Context

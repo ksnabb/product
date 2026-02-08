@@ -1,3 +1,7 @@
+---
+status: in-progress
+priority: high
+---
 # Add configurable metadata fields to issues
 
 ## Context

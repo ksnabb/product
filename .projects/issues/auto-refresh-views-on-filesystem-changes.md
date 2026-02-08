@@ -1,3 +1,7 @@
+---
+status: triage
+priority: medium
+---
 # Auto-refresh views when filesystem or git repository changes
 
 ## Context

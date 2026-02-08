@@ -22,10 +22,12 @@ fn main() -> color_eyre::Result<()> {
     // Load git data before entering the TUI — errors print normally to stderr
     let entries = git::get_repo_entries(&path)?;
     let issues = issues::get_issues(&path);
+    let mut commits = history::get_commits(&path).unwrap_or_default();
+    history::compute_graph(&mut commits);
 
     // Enter alternate screen and raw mode
     let mut terminal = ratatui::init();
-    let mut app = App::new(entries, path, issues);
+    let mut app = App::new(entries, path, issues, commits);
 
     // Run the event loop; capture the result so we can restore first
     let result = run(&mut terminal, &mut app);
@@ -55,10 +57,11 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                     KeyCode::Esc => match &app.current_tab {
                         Tab::Issues if app.viewing_issue.is_some() => app.close_issue(),
                         Tab::Files if app.viewing_file.is_some() => app.close_file(),
+                        Tab::History if app.viewing_commit.is_some() => app.close_commit(),
                         _ => app.should_quit = true,
                     },
                     KeyCode::Tab => {
-                        if app.viewing_issue.is_none() && app.viewing_file.is_none() {
+                        if app.viewing_issue.is_none() && app.viewing_file.is_none() && app.viewing_commit.is_none() {
                             app.switch_tab();
                         }
                     }
@@ -71,6 +74,10 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                             app.file_scroll = app.file_scroll.saturating_sub(1);
                         }
                         Tab::Files => app.move_up(),
+                        Tab::History if app.viewing_commit.is_some() => {
+                            app.commit_scroll = app.commit_scroll.saturating_sub(1);
+                        }
+                        Tab::History => app.history_table_state.select_previous(),
                     },
                     KeyCode::Down => match &app.current_tab {
                         Tab::Issues if app.viewing_issue.is_some() => {
@@ -81,6 +88,10 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                             app.file_scroll = app.file_scroll.saturating_add(1);
                         }
                         Tab::Files => app.move_down(),
+                        Tab::History if app.viewing_commit.is_some() => {
+                            app.commit_scroll = app.commit_scroll.saturating_add(1);
+                        }
+                        Tab::History => app.history_table_state.select_next(),
                     },
                     KeyCode::Right | KeyCode::Enter => match &app.current_tab {
                         Tab::Issues if app.viewing_issue.is_none() => {
@@ -114,6 +125,9 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                                 let _ = app.open_file();
                             }
                         }
+                        Tab::History if app.viewing_commit.is_none() => {
+                            let _ = app.open_commit();
+                        }
                         _ => {}
                     },
                     KeyCode::Left => match &app.current_tab {
@@ -122,6 +136,7 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                         Tab::Files => {
                             let _ = app.navigate_up();
                         }
+                        Tab::History if app.viewing_commit.is_some() => app.close_commit(),
                         _ => {}
                     },
                     KeyCode::PageUp => match &app.current_tab {
@@ -131,6 +146,9 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                         Tab::Files if app.viewing_file.is_some() => {
                             app.file_scroll = app.file_scroll.saturating_sub(page_height);
                         }
+                        Tab::History if app.viewing_commit.is_some() => {
+                            app.commit_scroll = app.commit_scroll.saturating_sub(page_height);
+                        }
                         _ => {}
                     },
                     KeyCode::PageDown => match &app.current_tab {
@@ -139,6 +157,9 @@ fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Re
                         }
                         Tab::Files if app.viewing_file.is_some() => {
                             app.file_scroll = app.file_scroll.saturating_add(page_height);
+                        }
+                        Tab::History if app.viewing_commit.is_some() => {
+                            app.commit_scroll = app.commit_scroll.saturating_add(page_height);
                         }
                         _ => {}
                     },

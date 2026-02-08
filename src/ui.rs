@@ -540,8 +540,6 @@ mod tests {
         assert_eq!(app.table_state.selected(), Some(0));
     }
 
-    use crate::issues::Issue;
-
     #[test]
     fn test_switch_tab_includes_history() {
         let mut app = App::new(vec![], PathBuf::new(), vec![], vec![]);

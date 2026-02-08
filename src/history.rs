@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt::Write;
 use std::path::Path;
 
 use color_eyre::eyre::WrapErr;
@@ -126,7 +127,7 @@ pub fn compute_graph(commits: &mut [CommitEntry]) {
 
         // Build the graph line
         let mut line = String::new();
-        for (i, _) in columns.iter().enumerate() {
+        for i in 0..columns.len() {
             if i == col {
                 line.push('*');
             } else {
@@ -170,22 +171,24 @@ pub fn get_commit_detail(path: &Path, oid_hex: &str) -> color_eyre::Result<Strin
     let mut out = String::new();
 
     // Header
-    out.push_str(&format!("commit {}\n", &oid_hex[..7]));
-    out.push_str(&format!(
-        "Author: {} <{}>\n",
+    let _ = writeln!(out, "commit {}", &oid_hex[..7]);
+    let _ = writeln!(
+        out,
+        "Author: {} <{}>",
         commit.author().name().unwrap_or(""),
         commit.author().email().unwrap_or("")
-    ));
-    out.push_str(&format!(
-        "Date:   {}\n",
+    );
+    let _ = writeln!(
+        out,
+        "Date:   {}",
         crate::git::format_relative_time(commit.time().seconds())
-    ));
+    );
     out.push('\n');
 
     // Full message
     let message = commit.message().unwrap_or("");
     for line in message.lines() {
-        out.push_str(&format!("    {line}\n"));
+        let _ = writeln!(out, "    {line}");
     }
     out.push('\n');
 
@@ -199,24 +202,27 @@ pub fn get_commit_detail(path: &Path, oid_hex: &str) -> color_eyre::Result<Strin
     let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&commit_tree), None)?;
     let stats = diff.stats()?;
 
-    out.push_str(&format!(
+    let _ = write!(
+        out,
         " {} file{} changed",
         stats.files_changed(),
         if stats.files_changed() == 1 { "" } else { "s" }
-    ));
+    );
     if stats.insertions() > 0 {
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             ", {} insertion{}",
             stats.insertions(),
             if stats.insertions() == 1 { "" } else { "s" }
-        ));
+        );
     }
     if stats.deletions() > 0 {
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             ", {} deletion{}",
             stats.deletions(),
             if stats.deletions() == 1 { "" } else { "s" }
-        ));
+        );
     }
     out.push('\n');
     out.push('\n');
@@ -235,8 +241,26 @@ pub fn get_commit_detail(path: &Path, oid_hex: &str) -> color_eyre::Result<Strin
             git2::Delta::Renamed => "R",
             _ => "?",
         };
-        out.push_str(&format!("  {status}  {path_str}\n"));
+        let _ = writeln!(out, "  {status}  {path_str}");
     }
+
+    // Full diff
+    out.push('\n');
+    diff.print(git2::DiffFormat::Patch, |_delta, _hunk, line| {
+        let prefix = match line.origin() {
+            '+' => "+",
+            '-' => "-",
+            ' ' => " ",
+            _ => "",
+        };
+        let content = std::str::from_utf8(line.content()).unwrap_or("");
+        out.push_str(prefix);
+        out.push_str(content);
+        if !content.ends_with('\n') {
+            out.push('\n');
+        }
+        true
+    })?;
 
     Ok(out)
 }
@@ -409,5 +433,7 @@ mod tests {
         assert!(detail.contains("Initial commit"));
         assert!(detail.contains("Test User"));
         assert!(detail.contains("file.txt"));
+        // Verify the full diff is included
+        assert!(detail.contains("+hello"));
     }
 }

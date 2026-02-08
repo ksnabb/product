@@ -161,6 +161,86 @@ pub fn compute_graph(commits: &mut [CommitEntry]) {
     }
 }
 
+/// Returns a formatted string with the full commit details and diff stat.
+pub fn get_commit_detail(path: &Path, oid_hex: &str) -> color_eyre::Result<String> {
+    let repo = Repository::discover(path)?;
+    let oid = git2::Oid::from_str(oid_hex)?;
+    let commit = repo.find_commit(oid)?;
+
+    let mut out = String::new();
+
+    // Header
+    out.push_str(&format!("commit {}\n", &oid_hex[..7]));
+    out.push_str(&format!(
+        "Author: {} <{}>\n",
+        commit.author().name().unwrap_or(""),
+        commit.author().email().unwrap_or("")
+    ));
+    out.push_str(&format!(
+        "Date:   {}\n",
+        crate::git::format_relative_time(commit.time().seconds())
+    ));
+    out.push('\n');
+
+    // Full message
+    let message = commit.message().unwrap_or("");
+    for line in message.lines() {
+        out.push_str(&format!("    {line}\n"));
+    }
+    out.push('\n');
+
+    // Diff stat
+    let commit_tree = commit.tree()?;
+    let parent_tree = if commit.parent_count() > 0 {
+        Some(commit.parent(0)?.tree()?)
+    } else {
+        None
+    };
+    let diff = repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&commit_tree), None)?;
+    let stats = diff.stats()?;
+
+    out.push_str(&format!(
+        " {} file{} changed",
+        stats.files_changed(),
+        if stats.files_changed() == 1 { "" } else { "s" }
+    ));
+    if stats.insertions() > 0 {
+        out.push_str(&format!(
+            ", {} insertion{}",
+            stats.insertions(),
+            if stats.insertions() == 1 { "" } else { "s" }
+        ));
+    }
+    if stats.deletions() > 0 {
+        out.push_str(&format!(
+            ", {} deletion{}",
+            stats.deletions(),
+            if stats.deletions() == 1 { "" } else { "s" }
+        ));
+    }
+    out.push('\n');
+    out.push('\n');
+
+    // Per-file changes
+    for delta in diff.deltas() {
+        let path_str = delta
+            .new_file()
+            .path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "(unknown)".to_string());
+        let status = match delta.status() {
+            git2::Delta::Added => "A",
+            git2::Delta::Deleted => "D",
+            git2::Delta::Modified => "M",
+            git2::Delta::Renamed => "R",
+            _ => "?",
+        };
+        out.push_str(&format!("  {status}  {path_str}\n"));
+    }
+
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +399,15 @@ mod tests {
         for c in &commits {
             assert!(!c.graph_line.is_empty());
         }
+    }
+
+    #[test]
+    fn test_get_commit_detail() {
+        let dir = create_test_repo(&[("file.txt", "hello")]);
+        let commits = get_commits(dir.path()).unwrap();
+        let detail = get_commit_detail(dir.path(), &commits[0].oid).unwrap();
+        assert!(detail.contains("Initial commit"));
+        assert!(detail.contains("Test User"));
+        assert!(detail.contains("file.txt"));
     }
 }

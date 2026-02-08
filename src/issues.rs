@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use color_eyre::eyre::WrapErr;
@@ -6,9 +7,47 @@ use color_eyre::eyre::WrapErr;
 pub struct Issue {
     pub title: String,
     pub path: PathBuf,
+    pub metadata: HashMap<String, String>,
 }
 
-/// Reads `.md` files from `<base>/.projects/issues/`, extracting the first line as title.
+/// Parses YAML-like front matter from issue content.
+/// Returns (metadata, remaining_content_after_front_matter).
+/// Front matter is delimited by `---` on the first line and a closing `---`.
+fn parse_front_matter(content: &str) -> (HashMap<String, String>, &str) {
+    let mut metadata = HashMap::new();
+
+    // Front matter must start with `---` on the first line
+    let Some(rest) = content.strip_prefix("---") else {
+        return (metadata, content);
+    };
+    let rest = rest.strip_prefix('\n').unwrap_or(rest);
+
+    // Find the closing `---`
+    let Some(end_pos) = rest.find("\n---") else {
+        // No closing delimiter — treat entire content as normal (no front matter)
+        return (HashMap::new(), content);
+    };
+
+    let front_matter_block = &rest[..end_pos];
+    let after = &rest[end_pos + 4..]; // skip "\n---"
+    let after = after.strip_prefix('\n').unwrap_or(after);
+
+    // Parse simple `key: value` lines
+    for line in front_matter_block.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once(':') {
+            metadata.insert(key.trim().to_string(), value.trim().to_string());
+        }
+    }
+
+    (metadata, after)
+}
+
+/// Reads `.md` files from `<base>/.projects/issues/`, extracting front matter
+/// and the first `#` heading as title.
 /// Returns issues sorted alphabetically by filename. Returns empty vec if directory doesn't exist.
 pub fn get_issues(base: &Path) -> Vec<Issue> {
     let issues_dir = base.join(".projects").join("issues");
@@ -24,8 +63,10 @@ pub fn get_issues(base: &Path) -> Vec<Issue> {
                 return None;
             }
             let content = std::fs::read_to_string(entry.path()).ok()?;
-            let title = content.lines().next().unwrap_or("(untitled)").to_string();
-            Some((file_name, Issue { title, path: entry.path() }))
+            let (metadata, body) = parse_front_matter(&content);
+            let title = body.lines().next().unwrap_or("(untitled)").to_string();
+            let title = if title.is_empty() { "(untitled)".to_string() } else { title };
+            Some((file_name, Issue { title, path: entry.path(), metadata }))
         })
         .collect();
 
@@ -114,5 +155,53 @@ mod tests {
         let issues = get_issues(dir.path());
         let content = get_issue_content(&issues[0].path).expect("should read content");
         assert_eq!(content, "# Title\n\nFull description of the issue.\nMore details.");
+    }
+
+    #[test]
+    fn test_parse_front_matter_extracts_metadata() {
+        let dir = create_issues_dir(&[(
+            "issue.md",
+            "---\nstatus: planned\npriority: high\n---\n# My Issue\n\nDescription here.",
+        )]);
+        let issues = get_issues(dir.path());
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].title, "# My Issue");
+        assert_eq!(issues[0].metadata.get("status").unwrap(), "planned");
+        assert_eq!(issues[0].metadata.get("priority").unwrap(), "high");
+    }
+
+    #[test]
+    fn test_no_front_matter_gives_empty_metadata() {
+        let dir = create_issues_dir(&[(
+            "issue.md",
+            "# Plain Issue\n\nNo front matter here.",
+        )]);
+        let issues = get_issues(dir.path());
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].title, "# Plain Issue");
+        assert!(issues[0].metadata.is_empty());
+    }
+
+    #[test]
+    fn test_front_matter_with_empty_values() {
+        let dir = create_issues_dir(&[(
+            "issue.md",
+            "---\nstatus:\n---\n# Issue Title",
+        )]);
+        let issues = get_issues(dir.path());
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].metadata.get("status").unwrap(), "");
+    }
+
+    #[test]
+    fn test_front_matter_only_no_title() {
+        let dir = create_issues_dir(&[(
+            "issue.md",
+            "---\nstatus: done\n---\n",
+        )]);
+        let issues = get_issues(dir.path());
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].title, "(untitled)");
+        assert_eq!(issues[0].metadata.get("status").unwrap(), "done");
     }
 }

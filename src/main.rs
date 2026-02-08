@@ -1,4 +1,5 @@
 mod git;
+mod history;
 mod issues;
 mod ui;
 

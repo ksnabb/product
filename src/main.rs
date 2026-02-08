@@ -22,13 +22,20 @@ fn main() -> color_eyre::Result<()> {
 
     // Load git data before entering the TUI — errors print normally to stderr
     let entries = git::get_repo_entries(&path)?;
-    let issues = issues::get_issues(&path);
+    let config = config::load_config(&path);
+    let mut issues = issues::get_issues(&path);
+
+    // Sort issues by status if a status field is configured
+    if let Some(status_field) = config.issue_fields.iter().find(|f| f.name == "status") {
+        issues::sort_issues_by_field(&mut issues, "status", &status_field.values);
+    }
+
     let mut commits = history::get_commits(&path).unwrap_or_default();
     history::compute_graph(&mut commits);
 
     // Enter alternate screen and raw mode
     let mut terminal = ratatui::init();
-    let mut app = App::new(entries, path, issues, commits);
+    let mut app = App::new(entries, path, issues, commits, config);
 
     // Run the event loop; capture the result so we can restore first
     let result = run(&mut terminal, &mut app);

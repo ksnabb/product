@@ -6,6 +6,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState, Tabs};
 use ratatui::Frame;
 
+use crate::config::ProjectConfig;
 use crate::git::{self, RepoEntry};
 use crate::issues::{self, Issue};
 
@@ -34,10 +35,11 @@ pub struct App {
     pub history_table_state: TableState,
     pub viewing_commit: Option<String>,
     pub commit_scroll: u16,
+    pub config: ProjectConfig,
 }
 
 impl App {
-    pub fn new(entries: Vec<RepoEntry>, repo_path: PathBuf, issues: Vec<Issue>, commits: Vec<crate::history::CommitEntry>) -> Self {
+    pub fn new(entries: Vec<RepoEntry>, repo_path: PathBuf, issues: Vec<Issue>, commits: Vec<crate::history::CommitEntry>, config: ProjectConfig) -> Self {
         let mut table_state = TableState::default();
         if !entries.is_empty() {
             table_state.select_first();
@@ -68,6 +70,7 @@ impl App {
             history_table_state,
             viewing_commit: None,
             commit_scroll: 0,
+            config,
         }
     }
 
@@ -475,7 +478,7 @@ mod tests {
 
     #[test]
     fn test_app_new_sets_should_quit_false() {
-        let app = App::new(vec![], PathBuf::new(), vec![], vec![]);
+        let app = App::new(vec![], PathBuf::new(), vec![], vec![], ProjectConfig::default());
         assert!(!app.should_quit);
     }
 
@@ -496,7 +499,7 @@ mod tests {
             },
         ];
 
-        let app = App::new(entries, PathBuf::new(), vec![], vec![]);
+        let app = App::new(entries, PathBuf::new(), vec![], vec![], ProjectConfig::default());
         assert_eq!(app.entries.len(), 2);
         assert_eq!(app.entries[0].name, "src");
         assert_eq!(app.entries[1].name, "README.md");
@@ -518,7 +521,7 @@ mod tests {
                 last_commit_date: 0,
             },
         ];
-        let mut app = App::new(entries, std::path::PathBuf::new(), vec![], vec![]);
+        let mut app = App::new(entries, std::path::PathBuf::new(), vec![], vec![], ProjectConfig::default());
         assert_eq!(app.table_state.selected(), Some(0));
         app.move_down();
         assert_eq!(app.table_state.selected(), Some(1));
@@ -534,7 +537,7 @@ mod tests {
                 last_commit_date: 0,
             },
         ];
-        let mut app = App::new(entries, std::path::PathBuf::new(), vec![], vec![]);
+        let mut app = App::new(entries, std::path::PathBuf::new(), vec![], vec![], ProjectConfig::default());
         assert_eq!(app.table_state.selected(), Some(0));
         app.move_up();
         assert_eq!(app.table_state.selected(), Some(0));
@@ -542,7 +545,7 @@ mod tests {
 
     #[test]
     fn test_switch_tab_includes_history() {
-        let mut app = App::new(vec![], PathBuf::new(), vec![], vec![]);
+        let mut app = App::new(vec![], PathBuf::new(), vec![], vec![], ProjectConfig::default());
         assert!(matches!(app.current_tab, Tab::Files));
         app.switch_tab();
         assert!(matches!(app.current_tab, Tab::Issues));
@@ -561,8 +564,9 @@ mod tests {
         let issues = vec![Issue {
             title: "# Test Issue".to_string(),
             path: issue_path,
+            metadata: std::collections::HashMap::new(),
         }];
-        let mut app = App::new(vec![], PathBuf::new(), issues, vec![]);
+        let mut app = App::new(vec![], PathBuf::new(), issues, vec![], ProjectConfig::default());
         app.current_tab = Tab::Issues;
         assert!(app.viewing_issue.is_none());
 

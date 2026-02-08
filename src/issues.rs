@@ -80,6 +80,25 @@ pub fn get_issue_content(path: &Path) -> color_eyre::Result<String> {
         .wrap_err_with(|| format!("failed to read issue at {}", path.display()))
 }
 
+/// Sorts issues in place by a metadata field's position in the given values list.
+/// Issues missing the field sort first (they likely need triage).
+/// Issues with the same field value retain their relative filename order.
+pub fn sort_issues_by_field(issues: &mut [Issue], field: &str, values: &[impl AsRef<str>]) {
+    issues.sort_by(|a, b| {
+        let a_val = a.metadata.get(field);
+        let b_val = b.metadata.get(field);
+        let a_pos = a_val.and_then(|v| values.iter().position(|x| x.as_ref() == v));
+        let b_pos = b_val.and_then(|v| values.iter().position(|x| x.as_ref() == v));
+        // None (missing/unknown) sorts before Some (known values)
+        match (a_pos, b_pos) {
+            (None, None) => std::cmp::Ordering::Equal,
+            (None, Some(_)) => std::cmp::Ordering::Less,
+            (Some(_), None) => std::cmp::Ordering::Greater,
+            (Some(a), Some(b)) => a.cmp(&b),
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,5 +222,33 @@ mod tests {
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].title, "(untitled)");
         assert_eq!(issues[0].metadata.get("status").unwrap(), "done");
+    }
+
+    #[test]
+    fn test_sort_issues_by_field() {
+        let dir = create_issues_dir(&[
+            ("a-done.md", "---\nstatus: done\n---\n# Done Issue"),
+            ("b-triage.md", "---\nstatus: triage\n---\n# Triage Issue"),
+            ("c-planned.md", "---\nstatus: planned\n---\n# Planned Issue"),
+        ]);
+        let mut issues = get_issues(dir.path());
+        let status_order = vec!["triage", "planned", "in-progress", "done"];
+        sort_issues_by_field(&mut issues, "status", &status_order);
+        assert_eq!(issues[0].title, "# Triage Issue");
+        assert_eq!(issues[1].title, "# Planned Issue");
+        assert_eq!(issues[2].title, "# Done Issue");
+    }
+
+    #[test]
+    fn test_sort_issues_missing_status_comes_first() {
+        let dir = create_issues_dir(&[
+            ("a-done.md", "---\nstatus: done\n---\n# Done Issue"),
+            ("b-no-status.md", "# No Status Issue"),
+        ]);
+        let mut issues = get_issues(dir.path());
+        let status_order = vec!["triage", "planned", "in-progress", "done"];
+        sort_issues_by_field(&mut issues, "status", &status_order);
+        assert_eq!(issues[0].title, "# No Status Issue");
+        assert_eq!(issues[1].title, "# Done Issue");
     }
 }

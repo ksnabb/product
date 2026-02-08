@@ -14,6 +14,7 @@ pub struct CommitEntry {
     pub timestamp: i64,
     pub refs: Vec<String>,        // branch/tag names pointing at this commit
     pub parent_oids: Vec<String>,
+    pub graph_line: String,
 }
 
 /// Maximum number of commits to load (keeps large repos fast).
@@ -63,6 +64,7 @@ pub fn get_commits(path: &Path) -> color_eyre::Result<Vec<CommitEntry>> {
             timestamp,
             refs,
             parent_oids,
+            graph_line: String::new(),
         });
     }
 
@@ -93,6 +95,70 @@ fn build_ref_map(repo: &Repository) -> color_eyre::Result<HashMap<String, Vec<St
     }
 
     Ok(map)
+}
+
+/// Computes the text-based graph column for each commit.
+/// Mutates each commit's `graph_line` field in place.
+///
+/// Tracks "active columns" — each column holds the OID of the commit it's
+/// waiting to see next (i.e., the parent). When a commit appears, it occupies
+/// its column and replaces the tracked OID with its own parent(s).
+pub fn compute_graph(commits: &mut [CommitEntry]) {
+    // Each active column tracks the OID it's expecting next
+    let mut columns: Vec<String> = Vec::new();
+
+    for commit in commits.iter_mut() {
+        // Find which column(s) this commit occupies
+        let positions: Vec<usize> = columns
+            .iter()
+            .enumerate()
+            .filter(|(_, oid)| *oid == &commit.oid)
+            .map(|(i, _)| i)
+            .collect();
+
+        let col = if positions.is_empty() {
+            // New branch: add a new column
+            columns.push(commit.oid.clone());
+            columns.len() - 1
+        } else {
+            positions[0]
+        };
+
+        // Build the graph line
+        let mut line = String::new();
+        for (i, _) in columns.iter().enumerate() {
+            if i == col {
+                line.push('*');
+            } else {
+                line.push('|');
+            }
+            line.push(' ');
+        }
+
+        // Handle merge: if this commit appears in multiple columns, collapse extras
+        if positions.len() > 1 {
+            for &pos in positions.iter().skip(1).rev() {
+                columns.remove(pos);
+            }
+        }
+
+        // Replace current column with first parent, add extra columns for additional parents
+        if commit.parent_oids.is_empty() {
+            // Root commit — remove the column
+            columns.remove(col);
+        } else {
+            columns[col] = commit.parent_oids[0].clone();
+            // Additional parents get new columns
+            for parent_oid in commit.parent_oids.iter().skip(1) {
+                // Only add if not already tracked
+                if !columns.contains(parent_oid) {
+                    columns.insert(col + 1, parent_oid.clone());
+                }
+            }
+        }
+
+        commit.graph_line = line;
+    }
 }
 
 #[cfg(test)]
@@ -183,5 +249,75 @@ mod tests {
         // HEAD is on "main" (or "master") — the tip commit should have a ref
         let commits = get_commits(dir.path()).unwrap();
         assert!(!commits[0].refs.is_empty());
+    }
+
+    #[test]
+    fn test_compute_graph_linear() {
+        let dir = create_test_repo(&[("file.txt", "v1")]);
+        add_commit(dir.path(), &[("file.txt", "v2")], "Second");
+        let mut commits = get_commits(dir.path()).unwrap();
+        compute_graph(&mut commits);
+        // Linear history: each commit is just "* "
+        assert_eq!(commits[0].graph_line, "* ");
+        assert_eq!(commits[1].graph_line, "* ");
+    }
+
+    #[test]
+    fn test_compute_graph_merge() {
+        let dir = create_test_repo(&[("file.txt", "v1")]);
+        let repo = GitRepo::open(dir.path()).unwrap();
+        let sig = git2::Signature::now("Test User", "test@example.com").unwrap();
+
+        // Create a branch from initial commit
+        let head_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("feature", &head_commit, false).unwrap();
+
+        // Add commit on main
+        add_commit(dir.path(), &[("main.txt", "main work")], "Main work");
+
+        // Add commit on feature
+        {
+            let repo = GitRepo::open(dir.path()).unwrap();
+            let feature_commit = repo.find_branch("feature", git2::BranchType::Local)
+                .unwrap().get().peel_to_commit().unwrap();
+            repo.set_head_detached(feature_commit.id()).unwrap();
+
+            let mut index = repo.index().unwrap();
+            std::fs::write(dir.path().join("feature.txt"), "feature work").unwrap();
+            index.add_path(std::path::Path::new("feature.txt")).unwrap();
+            index.write().unwrap();
+            let tree_oid = index.write_tree().unwrap();
+            let tree = repo.find_tree(tree_oid).unwrap();
+            repo.commit(Some("HEAD"), &sig, &sig, "Feature work", &tree, &[&feature_commit]).unwrap();
+        }
+
+        // Merge feature into main
+        {
+            let repo = GitRepo::open(dir.path()).unwrap();
+            let main_branch = repo.find_branch("main", git2::BranchType::Local)
+                .unwrap_or_else(|_| repo.find_branch("master", git2::BranchType::Local).unwrap());
+            let main_commit = main_branch.get().peel_to_commit().unwrap();
+            let feature_tip = repo.head().unwrap().peel_to_commit().unwrap();
+
+            repo.checkout_tree(main_commit.tree().unwrap().as_object(), None).unwrap();
+            repo.set_head(&format!("refs/heads/{}", main_branch.name().unwrap().unwrap())).unwrap();
+
+            let mut index = repo.merge_commits(&main_commit, &feature_tip, None).unwrap();
+            let tree_oid = index.write_tree_to(&repo).unwrap();
+            let tree = repo.find_tree(tree_oid).unwrap();
+            repo.commit(
+                Some("HEAD"), &sig, &sig, "Merge feature",
+                &tree, &[&main_commit, &feature_tip],
+            ).unwrap();
+        }
+
+        let mut commits = get_commits(dir.path()).unwrap();
+        compute_graph(&mut commits);
+        // Merge commit should have 2 parents
+        assert_eq!(commits[0].parent_oids.len(), 2);
+        // Graph lines should be non-empty strings
+        for c in &commits {
+            assert!(!c.graph_line.is_empty());
+        }
     }
 }

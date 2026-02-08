@@ -44,6 +44,49 @@ Implementation hints, constraints, or pointers to relevant code. Not a full desi
 How to verify the work is complete. Tests to write, behaviors to check, edge cases to consider.
 ```
 
+## Metadata (Front Matter)
+
+Issues support optional YAML front matter for structured metadata. Front matter is placed at the top of the file, before the `#` title, delimited by `---`:
+
+```markdown
+---
+status: planned
+priority: high
+---
+# Issue title here
+
+## Context
+...
+```
+
+### Available fields
+
+Metadata fields are configured per project in `.projects/config.toml`:
+
+```toml
+[[issue_fields]]
+name = "status"
+values = ["triage", "planned", "in-progress", "done"]
+default = "triage"
+
+[[issue_fields]]
+name = "priority"
+values = ["low", "medium", "high"]
+default = "medium"
+```
+
+Each field definition specifies:
+- `name`: The field key used in front matter
+- `values`: Allowed values (used for sorting and validation)
+- `default`: Value displayed when the field is omitted from an issue
+
+### Rules for front matter
+
+1. **Front matter is optional.** Issues without front matter work fine — defaults from the config are used for display.
+2. **Place front matter before the title.** The `---` block must be the very first thing in the file.
+3. **Use simple `key: value` format.** One field per line, no nested structures.
+4. **Always include `status`.** When creating a new issue, set `status: triage` (or omit it to get the default).
+
 ### Rules
 
 1. **The first line is the title.** It must be a `#` heading and should read like a commit message subject: imperative mood, concise, under 80 characters. Examples:
@@ -66,6 +109,10 @@ How to verify the work is complete. Tests to write, behaviors to check, edge cas
 ### Good issue
 
 ```markdown
+---
+status: planned
+priority: medium
+---
 # Add stash list to the TUI
 
 ## Context

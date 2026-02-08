@@ -1,3 +1,4 @@
+mod config;
 mod git;
 mod history;
 mod issues;

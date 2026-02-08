@@ -333,7 +333,20 @@ fn render_files(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
 }
 
 fn render_issues_list(frame: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
-    let header = Row::new(vec![Cell::from("Title")])
+    // Build column headers: Title + each configured field
+    let mut header_cells = vec![Cell::from("Title")];
+    for field in &app.config.issue_fields {
+        // Capitalize first letter of field name
+        let label = {
+            let mut chars = field.name.chars();
+            match chars.next() {
+                None => String::new(),
+                Some(c) => c.to_uppercase().to_string() + chars.as_str(),
+            }
+        };
+        header_cells.push(Cell::from(label));
+    }
+    let header = Row::new(header_cells)
         .style(
             Style::default()
                 .fg(Color::Yellow)
@@ -344,10 +357,28 @@ fn render_issues_list(frame: &mut Frame, app: &mut App, area: ratatui::layout::R
     let rows: Vec<Row> = app
         .issues
         .iter()
-        .map(|issue| Row::new(vec![Cell::from(issue.title.as_str())]))
+        .map(|issue| {
+            let mut cells = vec![Cell::from(issue.title.as_str())];
+            for field in &app.config.issue_fields {
+                let value = issue
+                    .metadata
+                    .get(&field.name)
+                    .map(String::as_str)
+                    .unwrap_or(&field.default);
+                cells.push(Cell::from(value.to_string()));
+            }
+            Row::new(cells)
+        })
         .collect();
 
-    let widths = [Constraint::Percentage(100)];
+    // Build column widths: title gets remaining space, each field gets a fixed width
+    let field_count = app.config.issue_fields.len();
+    let mut widths: Vec<Constraint> = Vec::with_capacity(1 + field_count);
+    widths.push(Constraint::Percentage(if field_count == 0 { 100 } else { 60 }));
+    let field_pct = if field_count > 0 { 40 / field_count as u16 } else { 0 };
+    for _ in 0..field_count {
+        widths.push(Constraint::Percentage(field_pct));
+    }
 
     let table = Table::new(rows, widths)
         .header(header)

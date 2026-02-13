@@ -1,5 +1,5 @@
 ---
-status: triage
+status: done
 priority: low
 ---
 # Add `product init` command to set up repository folder structure

@@ -10,17 +10,17 @@ pub struct FieldDef {
     pub default: String,
 }
 
-/// Project-level configuration loaded from `.projects/config.toml`.
+/// Project-level configuration loaded from `.product/config.toml`.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ProjectConfig {
     #[serde(default)]
     pub issue_fields: Vec<FieldDef>,
 }
 
-/// Loads project config from `<base>/.projects/config.toml`.
+/// Loads project config from `<base>/.product/config.toml`.
 /// Returns default config if the file doesn't exist.
 pub fn load_config(base: &Path) -> ProjectConfig {
-    let config_path = base.join(".projects").join("config.toml");
+    let config_path = base.join(".product").join("config.toml");
     let Ok(content) = std::fs::read_to_string(&config_path) else {
         return ProjectConfig::default();
     };
@@ -34,10 +34,10 @@ mod tests {
     #[test]
     fn test_load_config_with_fields() {
         let dir = tempfile::tempdir().unwrap();
-        let projects_dir = dir.path().join(".projects");
-        std::fs::create_dir_all(&projects_dir).unwrap();
+        let product_dir = dir.path().join(".product");
+        std::fs::create_dir_all(&product_dir).unwrap();
         std::fs::write(
-            projects_dir.join("config.toml"),
+            product_dir.join("config.toml"),
             r#"
 [[issue_fields]]
 name = "status"
@@ -71,9 +71,9 @@ default = "medium"
     #[test]
     fn test_load_config_invalid_toml() {
         let dir = tempfile::tempdir().unwrap();
-        let projects_dir = dir.path().join(".projects");
-        std::fs::create_dir_all(&projects_dir).unwrap();
-        std::fs::write(projects_dir.join("config.toml"), "not valid {{{{ toml").unwrap();
+        let product_dir = dir.path().join(".product");
+        std::fs::create_dir_all(&product_dir).unwrap();
+        std::fs::write(product_dir.join("config.toml"), "not valid {{{{ toml").unwrap();
 
         let config = load_config(dir.path());
         assert!(config.issue_fields.is_empty());

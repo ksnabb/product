@@ -46,11 +46,11 @@ fn parse_front_matter(content: &str) -> (HashMap<String, String>, &str) {
     (metadata, after)
 }
 
-/// Reads `.md` files from `<base>/.projects/issues/`, extracting front matter
+/// Reads `.md` files from `<base>/.product/issues/`, extracting front matter
 /// and the first `#` heading as title.
 /// Returns issues sorted alphabetically by filename. Returns empty vec if directory doesn't exist.
 pub fn get_issues(base: &Path) -> Vec<Issue> {
-    let issues_dir = base.join(".projects").join("issues");
+    let issues_dir = base.join(".product").join("issues");
     let Ok(entries) = std::fs::read_dir(&issues_dir) else {
         return vec![];
     };
@@ -105,7 +105,7 @@ mod tests {
 
     fn create_issues_dir(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("failed to create temp dir");
-        let issues_dir = dir.path().join(".projects").join("issues");
+        let issues_dir = dir.path().join(".product").join("issues");
         std::fs::create_dir_all(&issues_dir).unwrap();
         for (name, content) in files {
             std::fs::write(issues_dir.join(name), content).unwrap();

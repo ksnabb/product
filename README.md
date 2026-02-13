@@ -1,4 +1,4 @@
-# projects
+# product
 
 A terminal user interface (TUI) for viewing git repositories, similar to browsing a repository on GitHub.
 

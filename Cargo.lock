@@ -700,7 +700,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "projects"
+name = "product"
 version = "0.1.0"
 dependencies = [
  "color-eyre",

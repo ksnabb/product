@@ -7,11 +7,11 @@ description: Use when creating, editing, or managing project issues — ensures 
 
 ## Overview
 
-Issues track planned work, bugs, features, and improvements for this project. They live as markdown files in `.projects/issues/` and serve as self-contained task descriptions that an AI agent can pick up and execute without further clarification.
+Issues track planned work, bugs, features, and improvements for this project. They live as markdown files in `.product/issues/` and serve as self-contained task descriptions that an AI agent can pick up and execute without further clarification.
 
 ## File Location and Naming
 
-- **Directory:** `.projects/issues/`
+- **Directory:** `.product/issues/`
 - **Format:** Markdown (`.md`)
 - **Naming:** Use kebab-case descriptive names: `add-branch-switching.md`, `fix-scroll-overflow.md`, `refactor-git-data-loading.md`
 - **No numbering prefix.** File names are the identifier.
@@ -61,7 +61,7 @@ priority: high
 
 ### Available fields
 
-Metadata fields are configured per project in `.projects/config.toml`:
+Metadata fields are configured per project in `.product/config.toml`:
 
 ```toml
 [[issue_fields]]
@@ -154,7 +154,7 @@ This gives an agent nothing to work with — no specific files, no concrete requ
 
 ## Managing Issues
 
-- **Creating:** Write a new `.md` file in `.projects/issues/`
+- **Creating:** Write a new `.md` file in `.product/issues/`
 - **Completing:** Delete the issue file when the work is done and merged
 - **Updating:** Edit the file directly if requirements change
 - **Referencing:** Use the filename when discussing issues (e.g., "see `add-stash-list.md`")

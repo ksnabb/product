@@ -5,5 +5,5 @@ default = "triage"
 
 [[issue_fields]]
 name = "priority"
-values = ["low", "medium", "high"]
+values = ["high", "medium", "low"]
 default = "medium"

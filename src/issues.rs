@@ -240,6 +240,21 @@ mod tests {
     }
 
     #[test]
+    fn test_sort_issues_by_priority() {
+        let dir = create_issues_dir(&[
+            ("a-low.md", "---\npriority: low\n---\n# Low Priority"),
+            ("b-high.md", "---\npriority: high\n---\n# High Priority"),
+            ("c-medium.md", "---\npriority: medium\n---\n# Medium Priority"),
+        ]);
+        let mut issues = get_issues(dir.path());
+        let priority_order = vec!["high", "medium", "low"];
+        sort_issues_by_field(&mut issues, "priority", &priority_order);
+        assert_eq!(issues[0].title, "# High Priority");
+        assert_eq!(issues[1].title, "# Medium Priority");
+        assert_eq!(issues[2].title, "# Low Priority");
+    }
+
+    #[test]
     fn test_sort_issues_missing_status_comes_first() {
         let dir = create_issues_dir(&[
             ("a-done.md", "---\nstatus: done\n---\n# Done Issue"),

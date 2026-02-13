@@ -25,9 +25,13 @@ fn main() -> color_eyre::Result<()> {
     let config = config::load_config(&path);
     let mut issues = issues::get_issues(&path);
 
-    // Sort issues by status if a status field is configured
+    // Sort issues: first by status (secondary), then by priority (primary).
+    // Rust's stable sort preserves relative order, so the last sort wins as primary.
     if let Some(status_field) = config.issue_fields.iter().find(|f| f.name == "status") {
         issues::sort_issues_by_field(&mut issues, "status", &status_field.values);
+    }
+    if let Some(priority_field) = config.issue_fields.iter().find(|f| f.name == "priority") {
+        issues::sort_issues_by_field(&mut issues, "priority", &priority_field.values);
     }
 
     let mut commits = history::get_commits(&path).unwrap_or_default();

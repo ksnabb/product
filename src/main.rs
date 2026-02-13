@@ -4,6 +4,7 @@ mod history;
 mod init;
 mod issues;
 mod ui;
+mod watcher;
 
 use std::path::PathBuf;
 use std::time::Duration;

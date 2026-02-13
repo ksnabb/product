@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 priority: high
 ---
 # Add configurable metadata fields to issues

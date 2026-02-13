@@ -25,7 +25,8 @@ A terminal UI for browsing git repositories (GitHub-style file browser + issue t
 - `src/main.rs` — Entry point, terminal setup, event loop. Key handling dispatches based on current `Tab` and view state (list vs detail).
 - `src/git.rs` — Git data via `libgit2`: lists tree entries at any path, finds per-file last commit via single revwalk with early exit, reads file content with binary detection.
 - `src/ui.rs` — TUI rendering via `ratatui`. Owns `App` state struct. Two tabs (Files/Issues), each with list and detail views.
-- `src/issues.rs` — Reads markdown issues from `.projects/issues/` directory. First line = title.
+- `src/issues.rs` — Reads markdown issues from `.projects/issues/` directory. Parses YAML front matter for metadata (status, priority, etc.) and extracts title from first `#` heading.
+- `src/config.rs` — Loads project configuration from `.projects/config.toml`. Defines issue metadata fields, their allowed values, and defaults.
 
 **Key architectural decisions:**
 
@@ -39,7 +40,24 @@ A terminal UI for browsing git repositories (GitHub-style file browser + issue t
 
 ## Issues
 
-Project issues live in `.projects/issues/` as markdown files. The first line becomes the issue title in the TUI.
+Project issues live in `.projects/issues/` as markdown files. Each issue has YAML front matter with metadata fields, followed by the `#` title heading:
+
+```markdown
+---
+status: in-progress
+priority: high
+---
+# Issue title here
+
+## Context
+...
+```
+
+**Metadata fields** are configured in `.projects/config.toml`:
+- `status`: triage | planned | in-progress | done (default: triage)
+- `priority`: low | medium | high (default: medium)
+
+When listing issues, read the front matter from each file to show status and priority alongside the title. Issues without front matter default to `status: triage`, `priority: medium`.
 
 ## Testing
 

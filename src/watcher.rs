@@ -1,4 +1,8 @@
 use std::path::Path;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+use notify::{Watcher, RecursiveMode};
 
 /// Signals which tab's data needs reloading.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +38,80 @@ fn classify_path(path: &Path, repo_path: &Path) -> Vec<RefreshSignal> {
 
     // Regular working tree files → Files
     vec![RefreshSignal::Files]
+}
+
+/// Spawn a background thread that watches `repo_path` for filesystem changes.
+/// Returns a receiver that yields `RefreshSignal` values when data needs reloading.
+/// The watcher thread runs until the receiver is dropped.
+pub fn spawn_watcher(repo_path: &Path) -> mpsc::Receiver<RefreshSignal> {
+    let (tx, rx) = mpsc::channel();
+    let path = repo_path.to_path_buf();
+
+    thread::spawn(move || {
+        let (notify_tx, notify_rx) = mpsc::channel();
+
+        let Ok(mut watcher) =
+            notify::recommended_watcher(move |event: Result<notify::Event, notify::Error>| {
+                if let Ok(event) = event {
+                    let _ = notify_tx.send(event);
+                }
+            })
+        else {
+            return; // If watcher creation fails, thread exits silently
+        };
+
+        if watcher.watch(&path, RecursiveMode::Recursive).is_err() {
+            return; // If watch setup fails, thread exits silently
+        }
+
+        loop {
+            // Block until first event arrives
+            let Ok(event) = notify_rx.recv() else {
+                break; // Channel closed
+            };
+
+            let mut needs_files = false;
+            let mut needs_issues = false;
+            let mut needs_history = false;
+
+            // Classify initial event
+            for p in &event.paths {
+                for signal in classify_path(p, &path) {
+                    match signal {
+                        RefreshSignal::Files => needs_files = true,
+                        RefreshSignal::Issues => needs_issues = true,
+                        RefreshSignal::History => needs_history = true,
+                    }
+                }
+            }
+
+            // Debounce: drain events for 500ms
+            while let Ok(event) = notify_rx.recv_timeout(Duration::from_millis(500)) {
+                for p in &event.paths {
+                    for signal in classify_path(p, &path) {
+                        match signal {
+                            RefreshSignal::Files => needs_files = true,
+                            RefreshSignal::Issues => needs_issues = true,
+                            RefreshSignal::History => needs_history = true,
+                        }
+                    }
+                }
+            }
+
+            // Send accumulated signals — if send fails, receiver was dropped, so exit
+            if needs_files && tx.send(RefreshSignal::Files).is_err() {
+                break;
+            }
+            if needs_issues && tx.send(RefreshSignal::Issues).is_err() {
+                break;
+            }
+            if needs_history && tx.send(RefreshSignal::History).is_err() {
+                break;
+            }
+        }
+    });
+
+    rx
 }
 
 #[cfg(test)]
@@ -99,5 +177,14 @@ mod tests {
             &repo(),
         );
         assert!(signals.is_empty());
+    }
+
+    #[test]
+    fn test_spawn_watcher_returns_receiver() {
+        let dir = tempfile::tempdir().unwrap();
+        let rx = spawn_watcher(dir.path());
+        // Watcher is running — receiver should be valid
+        // No events yet, so try_recv should be empty
+        assert!(rx.try_recv().is_err());
     }
 }

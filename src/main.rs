@@ -68,10 +68,12 @@ fn run_tui(path: PathBuf) -> color_eyre::Result<()> {
     let mut commits = history::get_commits(&path).unwrap_or_default();
     history::compute_graph(&mut commits);
 
+    let refresh_rx = watcher::spawn_watcher(&path);
+
     let mut terminal = ratatui::init();
     let mut app = App::new(entries, path, issues, commits, config);
 
-    let result = run(&mut terminal, &mut app);
+    let result = run(&mut terminal, &mut app, &refresh_rx);
 
     ratatui::restore();
 
@@ -79,9 +81,39 @@ fn run_tui(path: PathBuf) -> color_eyre::Result<()> {
 }
 
 /// Main event loop: draw the UI, poll for input, handle quit.
-fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> color_eyre::Result<()> {
+fn run(
+    terminal: &mut ratatui::DefaultTerminal,
+    app: &mut App,
+    refresh_rx: &std::sync::mpsc::Receiver<watcher::RefreshSignal>,
+) -> color_eyre::Result<()> {
     loop {
         terminal.draw(|frame| ui::render(frame, app))?;
+
+        // Check for filesystem changes (non-blocking)
+        while let Ok(signal) = refresh_rx.try_recv() {
+            match signal {
+                watcher::RefreshSignal::Files => {
+                    if let Ok(entries) = git::get_repo_entries_at(&app.repo_path, &app.current_dir) {
+                        app.refresh_entries(entries);
+                    }
+                }
+                watcher::RefreshSignal::Issues => {
+                    let mut new_issues = issues::get_issues(&app.repo_path);
+                    if let Some(status_field) = app.config.issue_fields.iter().find(|f| f.name == "status") {
+                        issues::sort_issues_by_field(&mut new_issues, "status", &status_field.values);
+                    }
+                    if let Some(priority_field) = app.config.issue_fields.iter().find(|f| f.name == "priority") {
+                        issues::sort_issues_by_field(&mut new_issues, "priority", &priority_field.values);
+                    }
+                    app.refresh_issues(new_issues);
+                }
+                watcher::RefreshSignal::History => {
+                    let mut new_commits = history::get_commits(&app.repo_path).unwrap_or_default();
+                    history::compute_graph(&mut new_commits);
+                    app.refresh_commits(new_commits);
+                }
+            }
+        }
 
         // Poll with a timeout to keep CPU usage low
         if event::poll(Duration::from_millis(250))?

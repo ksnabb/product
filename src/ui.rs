@@ -195,6 +195,45 @@ impl App {
         self.viewing_commit = None;
         self.commit_scroll = 0;
     }
+
+    /// Replace entries, clamping selection to new length.
+    pub fn refresh_entries(&mut self, entries: Vec<RepoEntry>) {
+        let selected = self.table_state.selected();
+        self.entries = entries;
+        if self.entries.is_empty() {
+            self.table_state.select(None);
+        } else if let Some(i) = selected
+            && i >= self.entries.len()
+        {
+            self.table_state.select(Some(self.entries.len() - 1));
+        }
+    }
+
+    /// Replace issues, clamping selection to new length.
+    pub fn refresh_issues(&mut self, issues: Vec<Issue>) {
+        let selected = self.issues_table_state.selected();
+        self.issues = issues;
+        if self.issues.is_empty() {
+            self.issues_table_state.select(None);
+        } else if let Some(i) = selected
+            && i >= self.issues.len()
+        {
+            self.issues_table_state.select(Some(self.issues.len() - 1));
+        }
+    }
+
+    /// Replace commits, clamping selection to new length.
+    pub fn refresh_commits(&mut self, commits: Vec<crate::history::CommitEntry>) {
+        let selected = self.history_table_state.selected();
+        self.commits = commits;
+        if self.commits.is_empty() {
+            self.history_table_state.select(None);
+        } else if let Some(i) = selected
+            && i >= self.commits.len()
+        {
+            self.history_table_state.select(Some(self.commits.len() - 1));
+        }
+    }
 }
 
 pub fn render(frame: &mut Frame, app: &mut App) {
@@ -606,5 +645,78 @@ mod tests {
 
         app.close_issue();
         assert!(app.viewing_issue.is_none());
+    }
+
+    #[test]
+    fn test_refresh_entries_clamps_selection() {
+        let entries = vec![
+            RepoEntry { name: "a.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+            RepoEntry { name: "b.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+            RepoEntry { name: "c.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+        ];
+        let mut app = App::new(entries, PathBuf::new(), vec![], vec![], ProjectConfig::default());
+        // Select last item
+        app.table_state.select(Some(2));
+
+        // Refresh with fewer entries — selection should clamp
+        let new_entries = vec![
+            RepoEntry { name: "a.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+        ];
+        app.refresh_entries(new_entries);
+        assert_eq!(app.table_state.selected(), Some(0));
+        assert_eq!(app.entries.len(), 1);
+    }
+
+    #[test]
+    fn test_refresh_entries_preserves_selection() {
+        let entries = vec![
+            RepoEntry { name: "a.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+            RepoEntry { name: "b.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+            RepoEntry { name: "c.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+        ];
+        let mut app = App::new(entries, PathBuf::new(), vec![], vec![], ProjectConfig::default());
+        app.table_state.select(Some(1));
+
+        let new_entries = vec![
+            RepoEntry { name: "a.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+            RepoEntry { name: "b.txt".to_string(), is_dir: false, last_commit_message: "updated".to_string(), last_commit_date: 0 },
+            RepoEntry { name: "c.txt".to_string(), is_dir: false, last_commit_message: "msg".to_string(), last_commit_date: 0 },
+        ];
+        app.refresh_entries(new_entries);
+        assert_eq!(app.table_state.selected(), Some(1));
+    }
+
+    #[test]
+    fn test_refresh_issues_clamps_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let issues = vec![
+            Issue { title: "A".to_string(), path: dir.path().join("a.md"), metadata: std::collections::HashMap::new() },
+            Issue { title: "B".to_string(), path: dir.path().join("b.md"), metadata: std::collections::HashMap::new() },
+        ];
+        let mut app = App::new(vec![], PathBuf::new(), issues, vec![], ProjectConfig::default());
+        app.issues_table_state.select(Some(1));
+
+        // Refresh with fewer issues
+        let new_issues = vec![
+            Issue { title: "A".to_string(), path: dir.path().join("a.md"), metadata: std::collections::HashMap::new() },
+        ];
+        app.refresh_issues(new_issues);
+        assert_eq!(app.issues_table_state.selected(), Some(0));
+    }
+
+    #[test]
+    fn test_refresh_commits_clamps_selection() {
+        let commits = vec![
+            crate::history::CommitEntry {
+                oid: "abc".to_string(), short_id: "abc".to_string(), summary: "first".to_string(),
+                author: "me".to_string(), timestamp: 0, refs: vec![], parent_oids: vec![], graph_line: String::new(),
+            },
+        ];
+        let mut app = App::new(vec![], PathBuf::new(), vec![], commits, ProjectConfig::default());
+        app.history_table_state.select(Some(0));
+
+        // Refresh with empty
+        app.refresh_commits(vec![]);
+        assert_eq!(app.history_table_state.selected(), None);
     }
 }

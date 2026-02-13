@@ -5,29 +5,58 @@ mod init;
 mod issues;
 mod ui;
 
+use std::path::PathBuf;
 use std::time::Duration;
 
+use clap::{Parser, Subcommand};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use ui::{App, Tab};
 
+#[derive(Parser)]
+#[command(name = "product", about = "Terminal UI for browsing git repositories")]
+struct Cli {
+    /// Path to the repository (defaults to current directory)
+    path: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Initialize a repository for use with product
+    Init {
+        /// Path to the repository (defaults to current directory)
+        path: Option<PathBuf>,
+    },
+}
+
 fn main() -> color_eyre::Result<()> {
-    // Install color-eyre FIRST — its panic hook must be installed before
-    // ratatui's, so the chain is: restore terminal -> print error report.
     color_eyre::install()?;
 
-    // Determine repository path from args or use current directory
-    let path = std::env::args()
-        .nth(1)
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::current_dir().expect("cannot access current directory"));
+    let cli = Cli::parse();
 
-    // Load git data before entering the TUI — errors print normally to stderr
+    match cli.command {
+        Some(Command::Init { path }) => {
+            let path = path.unwrap_or_else(|| {
+                std::env::current_dir().expect("cannot access current directory")
+            });
+            init::init(&path)
+        }
+        None => {
+            let path = cli.path.unwrap_or_else(|| {
+                std::env::current_dir().expect("cannot access current directory")
+            });
+            run_tui(path)
+        }
+    }
+}
+
+fn run_tui(path: PathBuf) -> color_eyre::Result<()> {
     let entries = git::get_repo_entries(&path)?;
     let config = config::load_config(&path);
     let mut issues = issues::get_issues(&path);
 
-    // Sort issues: first by status (secondary), then by priority (primary).
-    // Rust's stable sort preserves relative order, so the last sort wins as primary.
     if let Some(status_field) = config.issue_fields.iter().find(|f| f.name == "status") {
         issues::sort_issues_by_field(&mut issues, "status", &status_field.values);
     }
@@ -38,14 +67,11 @@ fn main() -> color_eyre::Result<()> {
     let mut commits = history::get_commits(&path).unwrap_or_default();
     history::compute_graph(&mut commits);
 
-    // Enter alternate screen and raw mode
     let mut terminal = ratatui::init();
     let mut app = App::new(entries, path, issues, commits, config);
 
-    // Run the event loop; capture the result so we can restore first
     let result = run(&mut terminal, &mut app);
 
-    // Always restore the terminal, even if the event loop returned an error
     ratatui::restore();
 
     result

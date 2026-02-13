@@ -1,6 +1,7 @@
 mod config;
 mod git;
 mod history;
+mod init;
 mod issues;
 mod ui;
 

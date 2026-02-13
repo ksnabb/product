@@ -1,5 +1,5 @@
 ---
-status: triage
+status: done
 priority: medium
 ---
 # Auto-refresh views when filesystem or git repository changes

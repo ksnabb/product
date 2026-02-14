@@ -1,63 +1,130 @@
 # product
 
-A terminal user interface (TUI) for viewing git repositories, similar to browsing a repository on GitHub.
+A terminal UI for browsing git repositories — view files, track issues, and explore commit history, all from your terminal.
 
 ## Features
 
-- Browse committed files in the repository root
-- See the last commit message and relative date for each file/directory
-- Directories are sorted before files, just like on GitHub
+- **File browser** — Navigate your repository's committed files and directories with last commit messages and dates, similar to GitHub's file view
+- **Issue tracker** — Manage project issues as markdown files stored directly in your repository
+- **Commit history** — Browse the git log with a visual commit graph
+- **Editor integration** — When `$EDITOR` is set, open files and issues directly in your editor
+- **Auto-refresh** — Views update automatically when files change on disk
 
-## Prerequisites
+## Installation
 
-- [Rust](https://www.rust-lang.org/tools/install) (edition 2024)
-- A C compiler (`cc`) — required to build the `libgit2` and `libssh2` native dependencies
+Requires [Rust](https://www.rust-lang.org/tools/install) and a C compiler.
 
-On macOS, Xcode Command Line Tools provides the C compiler:
+On macOS, install Xcode Command Line Tools if you haven't already:
 
 ```sh
 xcode-select --install
 ```
 
-## Build
+Build and install:
 
 ```sh
-cargo build
+cargo install --path .
 ```
 
-For an optimized release build:
+## Getting started
+
+### Initialize a repository
+
+Run `product init` inside any git repository to set up the required directory structure:
 
 ```sh
-cargo build --release
+cd /path/to/your/repo
+product init
 ```
 
-## Run
+This creates a `.product/issues/` directory where your issues will live.
 
-From inside any git repository:
+### Launch the TUI
+
+Run `product` inside a git repository to open the terminal UI:
 
 ```sh
-cargo run
+product
 ```
 
-Or point it at a specific path:
+Or point it at a specific repository:
 
 ```sh
-cargo run -- /path/to/repo
+product /path/to/repo
 ```
 
-Press **q** or **Esc** to quit.
+## Navigation
 
-## Run Tests
+| Key              | Action                                      |
+|------------------|---------------------------------------------|
+| **Tab**          | Switch between Files, Issues, and History   |
+| **Up / Down**    | Move through lists, scroll in detail views  |
+| **Right / Enter**| Open a file, directory, issue, or commit    |
+| **Left**         | Go back (close detail view, navigate up)    |
+| **PageUp / PageDown** | Scroll detail views by page            |
+| **Esc**          | Close detail view, or quit                  |
+| **q**            | Quit                                        |
+
+When `$EDITOR` is set, pressing **Enter** on a file or issue opens it in your editor instead of the inline viewer.
+
+## Issues
+
+Issues are markdown files stored in `.product/issues/` inside your repository. Each file represents one issue.
+
+### Creating an issue
+
+Create a new markdown file in `.product/issues/`:
+
+```markdown
+---
+status: triage
+priority: high
+---
+# Fix login timeout
+
+## Context
+
+Users are experiencing timeouts when logging in during peak hours.
+```
+
+The YAML front matter at the top holds metadata. The first `#` heading is used as the issue title in the list view.
+
+### Metadata fields
+
+Issues support the following metadata fields by default:
+
+| Field      | Values                                     | Default  |
+|------------|--------------------------------------------|----------|
+| `status`   | `triage`, `planned`, `in-progress`, `done` | `triage` |
+| `priority` | `high`, `medium`, `low`                    | `medium` |
+
+Issues without front matter default to `status: triage` and `priority: medium`.
+
+## Configuration
+
+Project configuration lives in `.product/config.toml` at the root of your repository. This file controls which metadata fields are available for issues and their allowed values.
+
+Example configuration:
+
+```toml
+[[issue_fields]]
+name = "status"
+values = ["triage", "planned", "in-progress", "done"]
+default = "triage"
+
+[[issue_fields]]
+name = "priority"
+values = ["high", "medium", "low"]
+default = "medium"
+```
+
+You can customize the allowed values or add new metadata fields by editing this file.
+
+## Development
 
 ```sh
-cargo test
-```
-
-## Project Structure
-
-```
-src/
-  main.rs   — Entry point, terminal setup, event loop
-  git.rs    — Git data retrieval using libgit2
-  ui.rs     — TUI rendering using ratatui
+cargo build          # Debug build
+cargo test           # Run tests
+cargo clippy         # Lint
+cargo build --release # Release build
 ```

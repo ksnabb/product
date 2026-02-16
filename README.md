@@ -37,7 +37,9 @@ cd /path/to/your/repo
 product init
 ```
 
-This creates a `.product/issues/` directory where your issues will live.
+This creates:
+- `.product/config.toml` — project configuration (with the project name auto-detected from the folder name)
+- `.product/issues/` — directory where your issues will live
 
 ### Launch the TUI
 
@@ -102,11 +104,13 @@ Issues without front matter default to `status: triage` and `priority: medium`.
 
 ## Configuration
 
-Project configuration lives in `.product/config.toml` at the root of your repository. This file controls which metadata fields are available for issues and their allowed values.
+Project configuration lives in `.product/config.toml` at the root of your repository.
 
 Example configuration:
 
 ```toml
+name = "my-project"
+
 [[issue_fields]]
 name = "status"
 values = ["triage", "planned", "in-progress", "done"]
@@ -118,7 +122,21 @@ values = ["high", "medium", "low"]
 default = "medium"
 ```
 
-You can customize the allowed values or add new metadata fields by editing this file.
+### Project name
+
+The `name` field sets the project name displayed in the TUI tab bar. When you run `product init`, it is automatically set to the repository's folder name.
+
+To configure the project name for an existing repository, add or edit the `name` field at the top of `.product/config.toml`:
+
+```toml
+name = "my-project"
+```
+
+If no name is configured, the repository's folder name is used as a fallback.
+
+### Issue metadata fields
+
+The `[[issue_fields]]` entries control which metadata fields are available for issues and their allowed values. You can customize the allowed values or add new metadata fields by editing this file.
 
 ## Development
 

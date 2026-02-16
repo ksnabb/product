@@ -1,6 +1,7 @@
 ---
 status: triage
 priority: low
+effort: small
 ---
 # Add line numbers to the file viewer
 

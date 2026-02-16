@@ -1,6 +1,7 @@
 ---
 status: done
 priority: medium
+effort: large
 ---
 # Add git history tree view tab
 

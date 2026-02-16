@@ -1,6 +1,7 @@
 ---
 status: done
 priority: high
+effort: medium
 ---
 # Add configurable metadata fields to issues
 

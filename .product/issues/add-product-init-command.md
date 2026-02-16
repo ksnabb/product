@@ -1,6 +1,7 @@
 ---
 status: done
 priority: low
+effort: small
 ---
 # Add `product init` command to set up repository folder structure
 

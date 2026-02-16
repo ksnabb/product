@@ -1,6 +1,7 @@
 ---
 status: triage
 priority: medium
+effort: medium
 ---
 # Add syntax highlighting to the file viewer in the Files tab
 

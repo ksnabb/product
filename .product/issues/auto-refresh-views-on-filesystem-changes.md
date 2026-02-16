@@ -1,6 +1,7 @@
 ---
 status: done
 priority: medium
+effort: medium
 ---
 # Auto-refresh views when filesystem or git repository changes
 

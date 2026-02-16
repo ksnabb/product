@@ -7,3 +7,8 @@ default = "triage"
 name = "priority"
 values = ["high", "medium", "low"]
 default = "medium"
+
+[[issue_fields]]
+name = "effort"
+values = ["small", "medium", "large"]
+default = "medium"

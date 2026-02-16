@@ -196,6 +196,17 @@ impl App {
         self.commit_scroll = 0;
     }
 
+    /// Returns the project name from config, falling back to the repo folder name.
+    pub fn project_name(&self) -> &str {
+        if let Some(name) = &self.config.name {
+            return name;
+        }
+        self.repo_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("project")
+    }
+
     /// Replace entries, clamping selection to new length.
     pub fn refresh_entries(&mut self, entries: Vec<RepoEntry>) {
         let selected = self.table_state.selected();
@@ -246,7 +257,19 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         ])
         .split(frame.area());
 
-    // Tab bar
+    // Tab bar with project name
+    let tab_bar_layout = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Length(app.project_name().len() as u16 + 2),
+            Constraint::Min(1),
+        ])
+        .split(chunks[0]);
+
+    let project_label = Paragraph::new(app.project_name())
+        .style(Style::default().add_modifier(Modifier::BOLD));
+    frame.render_widget(project_label, tab_bar_layout[0]);
+
     let tab_titles = vec![Line::from("Files"), Line::from("Issues"), Line::from("History")];
     let selected_tab = match app.current_tab {
         Tab::Files => 0,
@@ -259,7 +282,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
             Style::default()
                 .add_modifier(Modifier::BOLD | Modifier::REVERSED),
         );
-    frame.render_widget(tabs, chunks[0]);
+    frame.render_widget(tabs, tab_bar_layout[1]);
 
     // Main content
     match app.current_tab {
@@ -702,6 +725,23 @@ mod tests {
         ];
         app.refresh_issues(new_issues);
         assert_eq!(app.issues_table_state.selected(), Some(0));
+    }
+
+    #[test]
+    fn test_project_name_from_config() {
+        let config = ProjectConfig {
+            name: Some("my-project".to_string()),
+            ..ProjectConfig::default()
+        };
+        let app = App::new(vec![], PathBuf::from("/tmp/something"), vec![], vec![], config);
+        assert_eq!(app.project_name(), "my-project");
+    }
+
+    #[test]
+    fn test_project_name_falls_back_to_folder() {
+        let config = ProjectConfig::default(); // name is None
+        let app = App::new(vec![], PathBuf::from("/home/user/my-repo"), vec![], vec![], config);
+        assert_eq!(app.project_name(), "my-repo");
     }
 
     #[test]

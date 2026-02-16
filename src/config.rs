@@ -14,6 +14,8 @@ pub struct FieldDef {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ProjectConfig {
     #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
     pub issue_fields: Vec<FieldDef>,
 }
 
@@ -66,6 +68,36 @@ default = "medium"
         let dir = tempfile::tempdir().unwrap();
         let config = load_config(dir.path());
         assert!(config.issue_fields.is_empty());
+    }
+
+    #[test]
+    fn test_load_config_with_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let product_dir = dir.path().join(".product");
+        std::fs::create_dir_all(&product_dir).unwrap();
+        std::fs::write(
+            product_dir.join("config.toml"),
+            "name = \"my-project\"\n",
+        )
+        .unwrap();
+
+        let config = load_config(dir.path());
+        assert_eq!(config.name, Some("my-project".to_string()));
+    }
+
+    #[test]
+    fn test_load_config_without_name_defaults_to_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let product_dir = dir.path().join(".product");
+        std::fs::create_dir_all(&product_dir).unwrap();
+        std::fs::write(
+            product_dir.join("config.toml"),
+            "[[issue_fields]]\nname = \"status\"\nvalues = [\"open\"]\ndefault = \"open\"\n",
+        )
+        .unwrap();
+
+        let config = load_config(dir.path());
+        assert_eq!(config.name, None);
     }
 
     #[test]

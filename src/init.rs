@@ -2,17 +2,6 @@ use std::path::Path;
 
 use color_eyre::eyre::WrapErr;
 
-const DEFAULT_CONFIG: &str = r#"[[issue_fields]]
-name = "status"
-values = ["triage", "planned", "in-progress", "done"]
-default = "triage"
-
-[[issue_fields]]
-name = "priority"
-values = ["high", "medium", "low"]
-default = "medium"
-"#;
-
 /// Initializes a git repository for use with the product TUI.
 /// Creates `.product/issues/` and `.product/config.toml` if they don't exist.
 pub fn init(base: &Path) -> color_eyre::Result<()> {
@@ -37,7 +26,25 @@ pub fn init(base: &Path) -> color_eyre::Result<()> {
     }
 
     if !config_path.exists() {
-        std::fs::write(&config_path, DEFAULT_CONFIG)
+        let project_name = workdir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("project");
+        let config_content = format!(
+            r#"name = "{project_name}"
+
+[[issue_fields]]
+name = "status"
+values = ["triage", "planned", "in-progress", "done"]
+default = "triage"
+
+[[issue_fields]]
+name = "priority"
+values = ["high", "medium", "low"]
+default = "medium"
+"#
+        );
+        std::fs::write(&config_path, config_content)
             .wrap_err("failed to create .product/config.toml")?;
         println!("Created .product/config.toml");
         created_anything = true;
@@ -101,6 +108,23 @@ mod tests {
 
         let content = std::fs::read_to_string(product_dir.join("config.toml")).unwrap();
         assert_eq!(content, custom_config);
+    }
+
+    #[test]
+    fn test_init_writes_project_name_from_folder() {
+        let dir = create_git_repo();
+        init(dir.path()).unwrap();
+
+        let config_content =
+            std::fs::read_to_string(dir.path().join(".product/config.toml")).unwrap();
+
+        let folder_name = dir.path().file_name().unwrap().to_str().unwrap();
+        assert!(
+            config_content.contains(&format!("name = \"{}\"", folder_name)),
+            "config should contain name = \"{}\", got:\n{}",
+            folder_name,
+            config_content
+        );
     }
 
     #[test]
